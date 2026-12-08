@@ -178,30 +178,6 @@ RUN apt-get update \
         ffmpeg \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned and checksum-verified rather than taken from `releases/latest`, so the
-# image doesn't run whatever was uploaded last. yt-dlp has to keep up with site
-# changes, so bump this before cutting a release. The checksums come from the
-# release's SHA2-256SUMS file; verify them against the downloaded binaries.
-ARG YTDLP_VERSION=2026.10.26
-ARG YTDLP_LINUX_SHA256=767ba9dce7052aa196f8b12652f433d76de128ba168966fa84b6394d5e6c6795
-ARG YTDLP_LINUX_AARCH64_SHA256=e87e9533e89fe5889abaa21f5114dfe7756d6aa6219b83551add04d48b18e483
-ARG TARGETARCH
-RUN case ${TARGETARCH} in \
-        "amd64")  YTDLP_FILE=yt-dlp_linux;         YTDLP_SHA256=${YTDLP_LINUX_SHA256} ;; \
-        "arm64")  YTDLP_FILE=yt-dlp_linux_aarch64; YTDLP_SHA256=${YTDLP_LINUX_AARCH64_SHA256} ;; \
-        *) echo "Unsupported arch: ${TARGETARCH}" && exit 1 ;; \
-    esac \
-    && curl -fsSL https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/${YTDLP_FILE} -o /usr/local/bin/yt-dlp \
-    && echo "${YTDLP_SHA256}  /usr/local/bin/yt-dlp" | sha256sum -c - \
-    && chmod +x /usr/local/bin/yt-dlp
-
-# yt-dlp >=2025.x requires a JavaScript runtime to extract YouTube formats.
-# Deno is yt-dlp's default but is not present in this image. Node is the
-# base image and is fully supported by yt-dlp (min v20). Point yt-dlp at it
-# via its system config file so every invocation picks it up without
-# changes to the worker. Fixes karakeep-app/karakeep#2758.
-RUN echo "--js-runtimes node" > /etc/yt-dlp.conf
-
 # Copy monolith binary from builder
 COPY --from=monolith_builder /usr/local/cargo/bin/monolith /usr/local/bin/monolith
 

@@ -152,15 +152,9 @@ const allEnv = z.object({
   CRAWLER_FULL_PAGE_ARCHIVE: stringBool("false"),
   CRAWLER_FULL_PAGE_ARCHIVE_MAX_SIZE_MB: z.coerce.number().default(0),
   CRAWLER_VIDEO_DOWNLOAD: stringBool("false"),
-  CRAWLER_VIDEO_DOWNLOAD_MAX_SIZE: z.coerce.number().default(50),
-  CRAWLER_VIDEO_DOWNLOAD_TIMEOUT_SEC: z.coerce.number().default(10 * 60),
   CRAWLER_VIDEO_DOWNLOAD_ON_DEMAND: optionalStringBool(),
   CRAWLER_ENABLE_ADBLOCKER: stringBool("true"),
   CRAWLER_ENABLE_AUTOCONSENT: stringBool("true"),
-  CRAWLER_YTDLP_ARGS: z
-    .string()
-    .prefault("")
-    .transform((t) => t.split("%%").filter((a) => a)),
   CRAWLER_MONOLITH_TIMEOUT_SEC: z.coerce.number().default(5),
   CRAWLER_MONOLITH_ARGS: z
     .string()
@@ -510,13 +504,10 @@ const serverConfigSchema = allEnv.transform((val, ctx) => {
       fullPageArchive: val.CRAWLER_FULL_PAGE_ARCHIVE,
       fullPageArchiveMaxSizeMb: val.CRAWLER_FULL_PAGE_ARCHIVE_MAX_SIZE_MB,
       downloadVideo: val.CRAWLER_VIDEO_DOWNLOAD,
-      maxVideoDownloadSize: val.CRAWLER_VIDEO_DOWNLOAD_MAX_SIZE,
-      downloadVideoTimeout: val.CRAWLER_VIDEO_DOWNLOAD_TIMEOUT_SEC,
       downloadVideoOnDemand:
         val.CRAWLER_VIDEO_DOWNLOAD_ON_DEMAND ?? val.CRAWLER_VIDEO_DOWNLOAD,
       enableAdblocker: val.CRAWLER_ENABLE_ADBLOCKER,
       enableAutoconsent: val.CRAWLER_ENABLE_AUTOCONSENT,
-      ytDlpArguments: val.CRAWLER_YTDLP_ARGS,
       monolithTimeoutSec: val.CRAWLER_MONOLITH_TIMEOUT_SEC,
       monolithArguments: val.CRAWLER_MONOLITH_ARGS,
       parserMemLimitMb: val.CRAWLER_PARSER_MEM_LIMIT_MB,

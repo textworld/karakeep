@@ -22,9 +22,6 @@ sidebar_label: "Arch Linux"
 
     # ollama: for automatic tagging
     sudo pacman -S ollama
-
-    # yt-dlp: for download video
-    sudo pacman -S yt-dlp
     ```
 
     You can use Open-AI instead of `ollama`. If you use `ollama`, you need to download the ollama model. Please refer to: [https://ollama.com/library](https://ollama.com/library).

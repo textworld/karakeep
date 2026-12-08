@@ -27,7 +27,7 @@ Karakeep (previously Hoarder) is an open source "Bookmark Everything" app that u
 - Multi-language support.
 - Mark and store highlights from your hoarded content.
 - Full page archival (using [monolith](https://github.com/Y2Z/monolith)) to protect against link rot.
-- Auto video archiving using [yt-dlp](https://github.com/yt-dlp/yt-dlp).
+- Auto video archiving through external video agents (see the video download tasks API).
 - Bulk actions support.
 - SSO support.
 - Dark mode support.

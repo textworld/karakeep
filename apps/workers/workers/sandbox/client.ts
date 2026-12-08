@@ -13,7 +13,6 @@ export type SandboxEndpoint =
   | "fetch-page"
   | "fetch-asset"
   | "archive-page"
-  | "download-video"
   | "process-pdf"
   | "read-image-text";
 

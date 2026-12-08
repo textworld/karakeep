@@ -1,8 +1,8 @@
 // The protocol between the workers and a remote sandbox (a worker started
 // with SANDBOX_REMOTE_SERVER_ENABLED=true). The remote sandbox does the work
 // that handles untrusted content: the crawler worker's (one endpoint per
-// Crawler method), the video worker's yt-dlp downloads, and the asset
-// preprocessing worker's PDF parsing, PDF screenshots and OCR.
+// Crawler method), and the asset preprocessing worker's PDF parsing, PDF
+// screenshots and OCR.
 //
 // The workers POST a multipart request: a "request" part with the JSON
 // parameters, an "html" part for the HTML that /fetch-page (a precrawled
@@ -13,8 +13,6 @@
 //   /fetch-page:      multipart parts: page, [html], [screenshot], [pdf], parsed
 //   /fetch-asset:     the file
 //   /archive-page:    the archived page
-//   /download-video:  the video, or 204 No Content when there's nothing to
-//                     download, with the reason in the X-Skip-Reason header
 //   /process-pdf:     multipart parts, for the steps requested: pdfText (or
 //                     pdfTextError), screenshot (or screenshotError)
 //   /read-image-text: JSON: the image's text (OCR), or null
@@ -28,10 +26,10 @@
 //
 // The other responses fail with an HTTP error status if anything fails before
 // sending starts: WORK_FAILED_STATUS when the work itself failed on the input
-// (e.g. yt-dlp or the PDF parser failed), and any other status when the
-// sandbox couldn't do the work (e.g. 504 when its timeout passed first). A
-// failure partway through drops the connection, so a truncated file never
-// looks complete to the worker.
+// (e.g. the PDF parser failed), and any other status when the sandbox couldn't
+// do the work (e.g. 504 when its timeout passed first). A failure partway
+// through drops the connection, so a truncated file never looks complete to
+// the worker.
 
 import type { RunProxyConfig } from "../../network";
 import type { MultipartPart } from "@remix-run/multipart-parser";
@@ -50,16 +48,13 @@ import {
 export const SANDBOX_BASE_PATH = "/sandbox/v1";
 
 /**
- * The status of a response whose work failed on the input, e.g. yt-dlp failed
+ * The status of a response whose work failed on the input, e.g. the PDF parser failed
  * to download the video. Retrying isn't expected to help, unlike after any
  * other error status, which says the sandbox couldn't do the work (it's
  * overloaded, or a proxy in front of it can't reach it). So it's one that
  * proxies don't send on their own.
  */
 export const WORK_FAILED_STATUS = 422;
-
-/** The header of a /download-video 204 response that says why nothing was downloaded. */
-export const SKIP_REASON_HEADER = "X-Skip-Reason";
 
 // The remote sandbox uses the proxy the worker picked for the run, so all of a
 // run's requests share it.
@@ -112,12 +107,6 @@ export const zArchivePageRequestSchema = z.object({
   ctx: zCrawlContextSchema,
   html: z.string(),
   url: z.string(),
-});
-
-export const zDownloadVideoRequestSchema = z.object({
-  jobId: z.string(),
-  url: z.string(),
-  runProxy: zRunProxySchema,
 });
 
 // For /read-image-text. "file" is the asset. Like "html", it's sent as is in

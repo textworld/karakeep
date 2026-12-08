@@ -28,9 +28,9 @@ import {
   QuotaService,
   SUPPORTED_BOOKMARK_ASSET_TYPES,
   triggerSearchReindex,
-  VideoWorkerQueue,
 } from "@karakeep/shared-server";
 import serverConfig from "@karakeep/shared/config";
+import { VideoTasks } from "@karakeep/trpc/models/videos";
 import {
   EmbeddingClientFactory,
   InferenceClientFactory,
@@ -939,17 +939,13 @@ export const bookmarksAppRouter = router({
           message: "Videos can only be preserved for link bookmarks",
         });
       }
-      await VideoWorkerQueue.enqueue(
-        {
-          bookmarkId: input.bookmarkId,
-          url: link.url,
-          onDemand: true,
-        },
-        {
-          groupId: ctx.user.id,
-          idempotencyKey: `video:${input.bookmarkId}`,
-        },
-      );
+      // The external video agents pick the task up through the videos API;
+      // karakeep doesn't download videos itself.
+      await VideoTasks.createTask(ctx.db, {
+        userId: ctx.user.id,
+        bookmarkId: input.bookmarkId,
+        url: link.url,
+      });
     }),
   updateReadingProgress: bookmarksProcedure
     .input(

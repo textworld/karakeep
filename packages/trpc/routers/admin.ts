@@ -11,6 +11,7 @@ import {
   sessions,
   subscriptions,
   users,
+  videoDownloadTasks,
 } from "@karakeep/db/schema";
 import {
   AdminMaintenanceQueue,
@@ -24,7 +25,6 @@ import {
   QueuePriority,
   SearchIndexingQueue,
   triggerSearchReindex,
-  VideoWorkerQueue,
   WebhookQueue,
   zSystemAdminMaintenanceTaskSchema,
 } from "@karakeep/shared-server";
@@ -146,7 +146,7 @@ export const adminAppRouter = router({
         // Admin maintenance
         queuedAdminMaintenance,
 
-        // Video
+        // Video download tasks (executed by the external agents)
         queuedVideo,
 
         // Webhook
@@ -208,8 +208,11 @@ export const adminAppRouter = router({
         // Admin maintenance
         AdminMaintenanceQueue.stats(),
 
-        // Video
-        VideoWorkerQueue.stats(),
+        // Video download tasks (executed by the external agents)
+        ctx.db
+          .select({ value: count() })
+          .from(videoDownloadTasks)
+          .where(inArray(videoDownloadTasks.status, ["pending", "running"])),
 
         // Webhook
         WebhookQueue.stats(),
@@ -250,7 +253,8 @@ export const adminAppRouter = router({
             queuedAdminMaintenance.pending_retry,
         },
         videoStats: {
-          queued: queuedVideo.pending + queuedVideo.pending_retry,
+          // The agents' pending + running video download tasks.
+          queued: queuedVideo[0]?.value ?? 0,
         },
         webhookStats: {
           queued: queuedWebhook.pending + queuedWebhook.pending_retry,

@@ -1,5 +1,5 @@
 // The sandbox's routes, through the clients that call them. The routes' work
-// (yt-dlp, the asset parsing) is mocked.
+// (the asset parsing) is mocked.
 //
 // How failures cross the sandbox matters most: the work failing on its input
 // (which isn't retried, or is a skipped step) must stay distinguishable from
@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("@karakeep/shared/config", () => ({
   default: {
     sandbox: { url: "http://sandbox:4000", token: "token" },
-    crawler: { numWorkers: 1, jobTimeoutSec: 60, downloadVideoTimeout: 60 },
+    crawler: { numWorkers: 1, jobTimeoutSec: 60 },
     assetPreprocessing: { jobTimeoutSec: 60 },
   },
 }));
@@ -18,9 +18,6 @@ vi.mock("../crawler/localCrawler", () => ({
   localCrawler: { fetchAsset: vi.fn() },
   loadPage: vi.fn(),
   parsePage: vi.fn(),
-}));
-vi.mock("../video/localVideoDownloader", () => ({
-  localVideoDownloader: { download: vi.fn() },
 }));
 vi.mock("../assetPreprocessing/localAssetProcessor", () => ({
   localAssetProcessor: {
@@ -36,8 +33,6 @@ import { AssetProcessorUnavailableError } from "../assetPreprocessing/common";
 import { localAssetProcessor } from "../assetPreprocessing/localAssetProcessor";
 import { localCrawler } from "../crawler/localCrawler";
 import { remoteAssetProcessor } from "../assetPreprocessing/remoteAssetProcessor";
-import { localVideoDownloader } from "../video/localVideoDownloader";
-import { remoteVideoDownloader } from "../video/remoteVideoDownloader";
 import { SandboxError } from "./client";
 import { encodeRequest, WORK_FAILED_STATUS } from "./protocol";
 import { buildSandboxRoutes } from "./server";
@@ -57,30 +52,13 @@ function callSandbox(
   });
 }
 
-const videoRequest = {
-  jobId: "1",
-  url: "https://example.com/video",
-  runProxy: { httpProxy: undefined, httpsProxy: undefined, noProxy: undefined },
+const proxyConfig = {
+  httpProxy: undefined,
+  httpsProxy: undefined,
+  noProxy: undefined,
 };
 
 describe("the sandbox's error statuses", () => {
-  it("answers a yt-dlp failure with WORK_FAILED_STATUS", async () => {
-    vi.mocked(localVideoDownloader.download).mockResolvedValueOnce({
-      status: "failed",
-      reason: "yt-dlp failed",
-    });
-    const res = await callSandbox("download-video", videoRequest);
-    expect(res.status).toBe(WORK_FAILED_STATUS);
-  });
-
-  it("answers any other video download error with a 500", async () => {
-    vi.mocked(localVideoDownloader.download).mockRejectedValueOnce(
-      new Error("ENOSPC"),
-    );
-    const res = await callSandbox("download-video", videoRequest);
-    expect(res.status).toBe(500);
-  });
-
   it("answers an asset that fails to parse with WORK_FAILED_STATUS", async () => {
     vi.mocked(localAssetProcessor.readImageText).mockRejectedValueOnce(
       new Error("Error attempting to read image"),
@@ -96,17 +74,14 @@ describe("the sandbox's error statuses", () => {
   describe("when the sandbox's own timeout passes first", () => {
     const timeouts = {
       crawl: serverConfig.crawler.jobTimeoutSec,
-      video: serverConfig.crawler.downloadVideoTimeout,
       assets: serverConfig.assetPreprocessing.jobTimeoutSec,
     };
     beforeEach(() => {
       serverConfig.crawler.jobTimeoutSec = 0.05;
-      serverConfig.crawler.downloadVideoTimeout = 0.05;
       serverConfig.assetPreprocessing.jobTimeoutSec = 0.05;
     });
     afterEach(() => {
       serverConfig.crawler.jobTimeoutSec = timeouts.crawl;
-      serverConfig.crawler.downloadVideoTimeout = timeouts.video;
       serverConfig.assetPreprocessing.jobTimeoutSec = timeouts.assets;
     });
 
@@ -137,25 +112,13 @@ describe("the sandbox's error statuses", () => {
           jobId: "1",
           bookmarkId: "b",
           userId: "u",
-          url: "https://example.com/",
-          runProxy: videoRequest.runProxy,
+          url: "https://example.com/image.png",
+          runProxy: proxyConfig,
           browserCrawlingEnabled: false,
         },
         url: "https://example.com/image.png",
         fileType: "image",
       });
-      expect(res.status).toBe(504);
-    });
-
-    it("answers a yt-dlp run that it stopped with a 504", async () => {
-      // yt-dlp reports being stopped as a failed download.
-      vi.mocked(localVideoDownloader.download).mockImplementationOnce(
-        async ({ abortSignal }) => {
-          await untilAborted(abortSignal).catch(() => undefined);
-          return { status: "failed", reason: "yt-dlp was killed" };
-        },
-      );
-      const res = await callSandbox("download-video", videoRequest);
       expect(res.status).toBe(504);
     });
   });
@@ -186,31 +149,6 @@ describe("the clients' handling of the sandbox's errors", () => {
     );
   const unreachable = () =>
     fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
-
-  const download = () =>
-    remoteVideoDownloader.download({
-      ...videoRequest,
-      assetId: "asset",
-      abortSignal: new AbortController().signal,
-    });
-
-  it("doesn't retry a video that yt-dlp failed to download", async () => {
-    respondWith(WORK_FAILED_STATUS);
-    await expect(download()).resolves.toMatchObject({ status: "failed" });
-  });
-
-  it.each([500, 502, 503])(
-    "retries a video download answered with %i",
-    async (status) => {
-      respondWith(status);
-      await expect(download()).rejects.toBeInstanceOf(SandboxError);
-    },
-  );
-
-  it("retries a video download when the sandbox is unreachable", async () => {
-    unreachable();
-    await expect(download()).rejects.toThrow("fetch failed");
-  });
 
   const job: AssetJob = {
     jobId: "1",

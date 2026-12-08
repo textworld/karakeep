@@ -16,6 +16,7 @@ import {
   rssFeedImportsTable,
   tagsOnBookmarks,
   users,
+  videoDownloadTasks,
 } from "@karakeep/db/schema";
 import * as sharedServer from "@karakeep/shared-server";
 import serverConfig from "@karakeep/shared/config";
@@ -1357,14 +1358,13 @@ describe("Bookmark Routes", () => {
   describe("preserveVideo", () => {
     test<CustomTestContext>("is rejected when on-demand video downloads are disabled", async ({
       apiCallers,
+      db,
     }) => {
       const api = apiCallers[0].bookmarks;
       const bookmark = await api.createBookmark({
         url: "https://youtube.com/watch?v=abc",
         type: BookmarkTypes.LINK,
       });
-      const enqueueMock = getTestQueueMocks().videoWorkerEnqueue;
-      enqueueMock.mockClear();
 
       const originalValue = serverConfig.crawler.downloadVideoOnDemand;
       serverConfig.crawler.downloadVideoOnDemand = false;
@@ -1375,11 +1375,13 @@ describe("Bookmark Routes", () => {
       } finally {
         serverConfig.crawler.downloadVideoOnDemand = originalValue;
       }
-      expect(enqueueMock).not.toHaveBeenCalled();
+      const tasks = await db.select().from(videoDownloadTasks);
+      expect(tasks).toHaveLength(0);
     });
 
-    test<CustomTestContext>("enqueues an on-demand video download for links", async ({
+    test<CustomTestContext>("creates an on-demand video download task for links", async ({
       apiCallers,
+      db,
     }) => {
       const api = apiCallers[0].bookmarks;
       const bookmark = await api.createBookmark({
@@ -1390,21 +1392,22 @@ describe("Bookmark Routes", () => {
         text: "hello",
         type: BookmarkTypes.TEXT,
       });
-      const enqueueMock = getTestQueueMocks().videoWorkerEnqueue;
-      enqueueMock.mockClear();
 
       const originalValue = serverConfig.crawler.downloadVideoOnDemand;
       serverConfig.crawler.downloadVideoOnDemand = true;
       try {
         await api.preserveVideo({ bookmarkId: bookmark.id });
-        expect(enqueueMock).toHaveBeenCalledWith(
-          {
-            bookmarkId: bookmark.id,
-            url: "https://youtube.com/watch?v=abc",
-            onDemand: true,
-          },
-          expect.objectContaining({ groupId: expect.any(String) }),
-        );
+        const tasks = await db.select().from(videoDownloadTasks);
+        expect(tasks).toHaveLength(1);
+        expect(tasks[0]).toMatchObject({
+          bookmarkId: bookmark.id,
+          url: "https://youtube.com/watch?v=abc",
+          status: "pending",
+        });
+
+        // A second call reuses the open task instead of duplicating it.
+        await api.preserveVideo({ bookmarkId: bookmark.id });
+        expect((await db.select().from(videoDownloadTasks)).length).toEqual(1);
 
         await expect(
           api.preserveVideo({ bookmarkId: textBookmark.id }),
@@ -1417,7 +1420,6 @@ describe("Bookmark Routes", () => {
       } finally {
         serverConfig.crawler.downloadVideoOnDemand = originalValue;
       }
-      expect(enqueueMock).toHaveBeenCalledTimes(1);
     });
   });
 

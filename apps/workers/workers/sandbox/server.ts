@@ -1,9 +1,8 @@
 // The HTTP API of a remote sandbox: a worker started with
 // SANDBOX_REMOTE_SERVER_ENABLED=true runs no queues and never touches the
 // database or the asset store. It only serves these routes, doing the
-// untrusted work (crawling, downloading videos and parsing assets) on behalf
-// of workers configured with SANDBOX_REMOTE_URL. See protocol.ts for the wire
-// format.
+// untrusted work (crawling and parsing assets) on behalf of workers
+// configured with SANDBOX_REMOTE_URL. See protocol.ts for the wire format.
 
 import type { HttpBindings } from "@hono/node-server";
 import type { Context } from "hono";
@@ -16,7 +15,7 @@ import { bearerAuth } from "hono/bearer-auth";
 import { stream } from "hono/streaming";
 import type { z } from "zod";
 
-import { ASSET_TYPES, newAssetId } from "@karakeep/shared-server";
+import { newAssetId } from "@karakeep/shared-server";
 import serverConfig from "@karakeep/shared/config";
 import logger from "@karakeep/shared/logger";
 import { tryCatch } from "@karakeep/shared/tryCatch";
@@ -25,17 +24,14 @@ import type { AssetJob, PdfStepResult } from "../assetPreprocessing/common";
 import type { CrawlContext } from "../crawler/common";
 import type { Part, SerializedCrawlContext } from "./protocol";
 import { localAssetProcessor } from "../assetPreprocessing/localAssetProcessor";
-import { localVideoDownloader } from "../video/localVideoDownloader";
 import { CAPTURED_ASSETS, crawlLogger } from "../crawler/common";
 import { loadPage, localCrawler, parsePage } from "../crawler/localCrawler";
 import {
   decodeRequest,
   jsonPart,
   MultipartWriter,
-  SKIP_REASON_HEADER,
   WORK_FAILED_STATUS,
   zArchivePageRequestSchema,
-  zDownloadVideoRequestSchema,
   zFetchAssetRequestSchema,
   zFetchPageRequestSchema,
   zProbeRequestSchema,
@@ -313,55 +309,6 @@ export function buildSandboxRoutes(token: string) {
         return tempFile(assetPath, "text/html");
       }),
     )
-    .post("/download-video", async (c) => {
-      const request = await decodeRequest(
-        c.req.raw,
-        zDownloadVideoRequestSchema,
-      );
-      if (!request) {
-        return malformedRequest(c);
-      }
-      const logError = (message: string) =>
-        logger.error(`[VideoCrawler][${request.jobId}] ${message}`);
-      const assetId = newAssetId();
-      const abortSignal = requestSignal(
-        c,
-        serverConfig.crawler.downloadVideoTimeout,
-      );
-      let result;
-      try {
-        result = await localVideoDownloader.download({
-          ...request,
-          assetId,
-          abortSignal,
-        });
-      } catch (e) {
-        // Not yt-dlp failing (that's a "failed" result), so the worker should
-        // retry, as it would after the same error locally.
-        logError(`Sandbox request failed: ${e}`);
-        return c.json({ error: errorMessage(e) }, 500);
-      }
-      if (abortSignal.aborted && result.status === "skipped") {
-        // Stopped by the signal before it found out whether there's a video.
-        return c.json({ error: result.reason }, 504);
-      }
-      switch (result.status) {
-        case "skipped":
-          return c.body(null, 204, {
-            [SKIP_REASON_HEADER]: encodeURIComponent(result.reason),
-          });
-        case "failed":
-          logError(`Failed to download the video: ${result.reason}`);
-          // yt-dlp also fails when it's stopped by the signal.
-          return c.json({ error: result.reason }, failedStatus(abortSignal));
-        case "downloaded":
-          return sendFile(
-            c,
-            logError,
-            tempFile(result.path, ASSET_TYPES.VIDEO_MP4),
-          );
-      }
-    })
     .post("/process-pdf", (c) =>
       processAsset(c, zProcessPdfRequestSchema, (request, job, pdf) => {
         // Each step's part is sent as soon as it's ready, so the worker can

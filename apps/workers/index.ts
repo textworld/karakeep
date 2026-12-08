@@ -18,7 +18,6 @@ import {
   shutdownEventLogger,
   shutdownTracing,
   startQueue,
-  VideoWorkerQueue,
   WebhookQueue,
 } from "@karakeep/shared-server";
 import serverConfig from "@karakeep/shared/config";
@@ -66,11 +65,6 @@ const workerBuilders = {
       await import("./workers/adminMaintenanceWorker");
     await AdminMaintenanceQueue.ensureInit();
     return AdminMaintenanceWorker.build();
-  },
-  video: async () => {
-    const { VideoWorker } = await import("./workers/videoWorker");
-    await VideoWorkerQueue.ensureInit();
-    return VideoWorker.build();
   },
   feed: async () => {
     const { FeedRefreshingWorker, FeedWorker } =

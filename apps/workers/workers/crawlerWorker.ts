@@ -54,7 +54,6 @@ import {
   silentDeleteAsset,
   SUPPORTED_UPLOAD_ASSET_TYPES,
   triggerSearchReindex,
-  VideoWorkerQueue,
   zCrawlLinkRequestSchema,
 } from "@karakeep/shared-server";
 import serverConfig from "@karakeep/shared/config";
@@ -84,10 +83,7 @@ import { CAPTURED_ASSETS, crawlLogger, span, traced } from "./crawler/common";
 import { localCrawler } from "./crawler/localCrawler";
 import { remoteCrawler } from "./crawler/remoteCrawler";
 import { getSiteHandler } from "./crawler/siteHandlers";
-import {
-  extractAwemeId,
-  isDouyinUrl,
-} from "./crawler/siteHandlers/douyinUtils";
+import { extractAwemeId } from "./crawler/siteHandlers/douyinUtils";
 import type { SiteApiPage } from "./crawler/siteHandlers/types";
 import { escapeHtml } from "./crawler/siteHandlers/utils";
 import {
@@ -1274,26 +1270,17 @@ async function enqueuePostCrawlJobs(
   // Update the search index
   await triggerSearchReindex(bookmarkId, enqueueOpts);
 
-  // Trigger a potential download of a video from the URL. Douyin links go to
-  // the external agents instead (see the video download tasks API), since
-  // yt-dlp supports Douyin unreliably.
+  // Trigger a download of the URL's video by creating a task for the external
+  // video agents (see the /api/v1/videos API): karakeep doesn't download
+  // videos itself. Douyin tasks carry their aweme id so the agent doesn't
+  // have to resolve it again.
   if (serverConfig.crawler.downloadVideo) {
-    if (isDouyinUrl(url)) {
-      await VideoTasks.createTask(db, {
-        userId,
-        bookmarkId,
-        url,
-        awemeId: extractAwemeId(url) ?? undefined,
-      });
-    } else {
-      await VideoWorkerQueue.enqueue(
-        {
-          bookmarkId,
-          url,
-        },
-        enqueueOpts,
-      );
-    }
+    await VideoTasks.createTask(db, {
+      userId,
+      bookmarkId,
+      url,
+      awemeId: extractAwemeId(url) ?? undefined,
+    });
   }
 
   // Trigger a webhook

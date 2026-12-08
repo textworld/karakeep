@@ -275,25 +275,6 @@ export async function triggerSearchReindex(
   );
 }
 
-export const zvideoRequestSchema = z.object({
-  bookmarkId: z.string(),
-  url: z.string(),
-  // Explicitly requested by the user (e.g. "Preserve Video"), as opposed to
-  // the automatic download after a crawl.
-  onDemand: z.boolean().optional(),
-});
-export type ZVideoRequest = z.infer<typeof zvideoRequestSchema>;
-
-export const VideoWorkerQueue = createDeferredQueue<ZVideoRequest>(
-  "video_queue",
-  {
-    defaultJobArgs: {
-      numRetries: 5,
-    },
-    keepFailedJobs: false,
-  },
-);
-
 // Feed Worker
 export const zFeedRequestSchema = z.object({
   feedId: z.string(),

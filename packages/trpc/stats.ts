@@ -21,7 +21,6 @@ import {
   OpenAIQueue,
   RuleEngineQueue,
   SearchIndexingQueue,
-  VideoWorkerQueue,
   WebhookQueue,
 } from "@karakeep/shared-server";
 import serverConfig from "@karakeep/shared/config";
@@ -50,7 +49,6 @@ const queuePendingJobsGauge = getOrCreateMetric(
           { name: "openai", queue: OpenAIQueue },
           { name: "search_indexing", queue: SearchIndexingQueue },
           { name: "admin_maintenance", queue: AdminMaintenanceQueue },
-          { name: "video_worker", queue: VideoWorkerQueue },
           { name: "feed", queue: FeedQueue },
           { name: "asset_preprocessing", queue: AssetPreprocessingQueue },
           { name: "webhook", queue: WebhookQueue },
