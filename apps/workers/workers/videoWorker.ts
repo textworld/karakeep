@@ -23,13 +23,28 @@ import { workerStatsCounter } from "../metrics";
 import { selectRunProxies } from "../network";
 import { withWorkerEventLog, withWorkerTracing } from "../workerTracing";
 import { getBookmarkDetails, updateAsset } from "../workerUtils";
+import { douyinVideoDownloader } from "./video/douyinVideoDownloader";
 import { deleteVideoFile } from "./video/common";
 import { localVideoDownloader } from "./video/localVideoDownloader";
 import { remoteVideoDownloader } from "./video/remoteVideoDownloader";
+import { isDouyinUrl } from "./crawler/siteHandlers/douyinUtils";
 
 const videoDownloader: VideoDownloader = serverConfig.sandbox.url
   ? remoteVideoDownloader
   : localVideoDownloader;
+
+/**
+ * Douyin links get their own downloader: yt-dlp only supports Douyin
+ * unreliably, while TikHub resolves a watermark-free play URL that a plain
+ * fetch can download. When TikHub isn't configured (or the URL isn't
+ * Douyin's), the regular yt-dlp path applies.
+ */
+function pickVideoDownloader(url: string): VideoDownloader {
+  if (serverConfig.tikhub.apiKey && isDouyinUrl(url)) {
+    return douyinVideoDownloader;
+  }
+  return videoDownloader;
+}
 
 export class VideoWorker {
   static async build() {
@@ -94,7 +109,7 @@ async function runWorker(job: DequeuedJob<ZVideoRequest>) {
   }
 
   const videoAssetId = newAssetId();
-  const result = await videoDownloader.download({
+  const result = await pickVideoDownloader(url).download({
     jobId,
     url,
     runProxy: selectRunProxies(),

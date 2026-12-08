@@ -202,9 +202,11 @@ Example JSON file:
 
 ## Site-specific Content APIs
 
-Some sites don't serve their content to logged-out crawlers (e.g. Zhihu (知乎) redirects to a login wall), which makes them impossible to bookmark with the regular crawler. For those, Karakeep can fetch the content through a third-party API instead. Currently, [TikHub](https://docs.tikhub.io/) is supported for Zhihu links (questions, answers and column articles).
+Some sites don't serve their content to logged-out crawlers (e.g. Zhihu (知乎) redirects to a login wall), which makes them impossible to bookmark with the regular crawler. For those, Karakeep can fetch the content through a third-party API instead. Currently, [TikHub](https://docs.tikhub.io/) is supported for Zhihu links (questions, answers and column articles) and Douyin links (videos and notes).
 
-The integration is disabled unless an API key is configured. When it's enabled, Zhihu links are fetched through TikHub and the browser is never launched for them, which means no screenshot is captured for those bookmarks. If the API call fails, Karakeep falls back to the regular browser crawl.
+The integration is disabled unless an API key is configured. When it's enabled, Zhihu and Douyin links are fetched through TikHub and the browser is never launched for them, which means no screenshot is captured for those bookmarks. If the API call fails, Karakeep falls back to the regular browser crawl.
+
+Douyin links additionally get watermark-free video downloads: when video downloads are enabled (`CRAWLER_VIDEO_DOWNLOAD`), Douyin videos are downloaded through TikHub's watermark-free play URL instead of yt-dlp, which only supports Douyin unreliably. This makes two TikHub API calls per Douyin video (one for the crawl's metadata and one for the video download), both billed by TikHub.
 
 | Name                            | Required | Default                    | Description                                                                                                                                                                                             |
 | ------------------------------- | -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

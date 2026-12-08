@@ -6,6 +6,7 @@ import serverConfig from "@karakeep/shared/config";
 
 import type { SiteHandler } from "./types";
 import { TikHubClient } from "./tikhub";
+import { DouyinSiteHandler } from "./douyin";
 import { ZhihuSiteHandler } from "./zhihu";
 
 let handlers: SiteHandler[] | null = null;
@@ -19,6 +20,9 @@ function buildHandlers(): SiteHandler[] {
       new ZhihuSiteHandler(
         new TikHubClient(apiKey, baseUrl, timeoutSec * 1000),
         questionAnswersLimit,
+      ),
+      new DouyinSiteHandler(
+        new TikHubClient(apiKey, baseUrl, timeoutSec * 1000),
       ),
     );
   }
