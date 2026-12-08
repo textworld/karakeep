@@ -39,6 +39,7 @@ RUN apt-get update \
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs ./
 COPY apps/cli/package.json ./apps/cli/
 COPY apps/mcp/package.json ./apps/mcp/
+COPY apps/video-agent/package.json ./apps/video-agent/
 COPY apps/web/package.json ./apps/web/
 COPY apps/workers/package.json ./apps/workers/
 COPY packages/api/package.json ./packages/api/
