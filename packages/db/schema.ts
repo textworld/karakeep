@@ -16,6 +16,7 @@ import type { ZApiKeyScope } from "@karakeep/shared/types/apiKeys";
 import { API_KEY_FULL_ACCESS_SCOPE } from "@karakeep/shared/types/apiKeys";
 import { BookmarkTypes } from "@karakeep/shared/types/bookmarks";
 import type { ZReaderViewReason } from "@karakeep/shared/types/bookmarks";
+import type { ZTranscriptSegment } from "@karakeep/shared/types/videos";
 
 function createdAtField(colName = "createdAt") {
   return integer(colName, { mode: "timestamp" })
@@ -1136,6 +1137,82 @@ export const importStagingBookmarks = sqliteTable(
   ],
 );
 
+// Videos aren't downloaded by karakeep itself: the crawler (or a client)
+// creates a download task, an external agent claims it through the API,
+// downloads the video and reports the result back — either as an uploaded
+// asset or as the object storage (OSS) address of the video, plus optionally
+// its transcript (文稿).
+export const videoDownloadTasks = sqliteTable(
+  "videoDownloadTask",
+  {
+    id: text("id")
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => createId()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bookmarkId: text("bookmarkId")
+      .notNull()
+      .references(() => bookmarks.id, { onDelete: "cascade" }),
+    url: text("url").notNull(),
+    // Douyin's numeric aweme id, when the URL is a Douyin link.
+    awemeId: text("awemeId"),
+    status: text("status", {
+      enum: ["pending", "running", "completed", "failed"],
+    })
+      .notNull()
+      .default("pending"),
+    // Identifier the claiming agent reports with, e.g. its hostname.
+    agentId: text("agentId"),
+    error: text("error"),
+    ossUrl: text("ossUrl"),
+    assetId: text("assetId"),
+    sizeBytes: integer("sizeBytes"),
+    durationSecs: integer("durationSecs"),
+    createdAt: createdAtField(),
+    claimedAt: integer("claimedAt", { mode: "timestamp" }),
+    completedAt: integer("completedAt", { mode: "timestamp" }),
+  },
+  (vdt) => [
+    index("videoDownloadTasks_bookmarkId_idx").on(vdt.bookmarkId),
+    // Serves the agent's claim query (oldest pending of the user) and the
+    // per-status listings.
+    index("videoDownloadTasks_userId_status_idx").on(
+      vdt.userId,
+      vdt.status,
+      vdt.createdAt,
+    ),
+  ],
+);
+
+export const transcripts = sqliteTable(
+  "transcripts",
+  {
+    id: text("id")
+      .notNull()
+      .primaryKey()
+      .$defaultFn(() => createId()),
+    userId: text("userId")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    bookmarkId: text("bookmarkId")
+      .notNull()
+      .references(() => bookmarks.id, { onDelete: "cascade" }),
+    provider: text("provider"),
+    language: text("language"),
+    text: text("text").notNull(),
+    segments: text("segments", { mode: "json" }).$type<ZTranscriptSegment[]>(),
+    durationSecs: integer("durationSecs"),
+    createdAt: createdAtField(),
+  },
+  (t) => [
+    // A bookmark has at most one transcript; re-reports replace it.
+    unique("transcripts_bookmarkId_unique").on(t.bookmarkId),
+    index("transcripts_userId_idx").on(t.userId),
+  ],
+);
+
 // Relations
 
 export const userRelations = relations(users, ({ many, one }) => ({
@@ -1181,6 +1258,31 @@ export const assetRelations = relations(assets, ({ one }) => ({
   bookmark: one(bookmarks, {
     fields: [assets.bookmarkId],
     references: [bookmarks.id],
+  }),
+}));
+
+export const videoDownloadTasksRelations = relations(
+  videoDownloadTasks,
+  ({ one }) => ({
+    bookmark: one(bookmarks, {
+      fields: [videoDownloadTasks.bookmarkId],
+      references: [bookmarks.id],
+    }),
+    user: one(users, {
+      fields: [videoDownloadTasks.userId],
+      references: [users.id],
+    }),
+  }),
+);
+
+export const transcriptsRelations = relations(transcripts, ({ one }) => ({
+  bookmark: one(bookmarks, {
+    fields: [transcripts.bookmarkId],
+    references: [bookmarks.id],
+  }),
+  user: one(users, {
+    fields: [transcripts.userId],
+    references: [users.id],
   }),
 }));
 

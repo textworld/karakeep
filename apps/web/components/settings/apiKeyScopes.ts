@@ -29,6 +29,7 @@ const RESOURCE_GROUPS: Record<ZApiKeyScopeResource, ScopeGroup> = {
   tags: "content",
   highlights: "content",
   assets: "content",
+  videos: "content",
   feeds: "automation",
   rules: "automation",
   webhooks: "automation",
@@ -104,6 +105,11 @@ const RESOURCE_TRANSLATION_KEYS = {
   webhooks: {
     labelKey: "settings.api_keys.scopes.resources.webhooks.label",
     descriptionKey: "settings.api_keys.scopes.resources.webhooks.description",
+    hidden: false,
+  },
+  videos: {
+    labelKey: "settings.api_keys.scopes.resources.videos.label",
+    descriptionKey: "settings.api_keys.scopes.resources.videos.description",
     hidden: false,
   },
   importSessions: {

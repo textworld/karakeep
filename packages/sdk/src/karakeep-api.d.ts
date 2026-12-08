@@ -784,6 +784,150 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/videos/tasks": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * List video download tasks
+     * @description List the video download tasks. These are executed by external agents, not by karakeep itself.
+     */
+    get: operations["listVideoTasks"];
+    put?: never;
+    /**
+     * Create a video download task
+     * @description Create a video download task for a link bookmark, for an external agent to pick up. Returns the already open task instead when the bookmark has one.
+     */
+    post: operations["createVideoTask"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/tasks/{taskId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get a video download task
+     * @description Get a single video download task by its id.
+     */
+    get: operations["getVideoTask"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/tasks/claim": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Claim the next video download task
+     * @description Atomically claims the oldest pending video download task. Agents call this to pick up work; the claimed task is returned with its url (and awemeId for Douyin links).
+     */
+    post: operations["claimVideoTask"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/tasks/{taskId}/complete": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Report a video download task as completed
+     * @description Mark a video download task as completed and record the agent's result: the video's object storage (OSS) address, an uploaded asset (upload the file through `POST /api/v1/assets` first), its size and duration, and optionally the video's transcript.
+     */
+    post: operations["completeVideoTask"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/tasks/{taskId}/fail": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Report a video download task as failed
+     * @description Mark a video download task as failed, with an error message.
+     */
+    post: operations["failVideoTask"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/tasks/{taskId}/reset": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Reset a video download task
+     * @description Reopen a failed or stuck video download task so that an agent can claim it again.
+     */
+    post: operations["resetVideoTask"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/videos/transcripts/{bookmarkId}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Get a bookmark's video transcript
+     * @description Get the transcript (文稿) of a bookmark's video, as reported by the download agent.
+     */
+    get: operations["getVideoTranscript"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -823,6 +967,10 @@ export interface components {
      * @example ieidlxygmwj87oxz5hxttoc8
      */
     FeedId: string;
+    /** @description The unique identifier of the video download task. */
+    VideoTaskId: string;
+    /** @description The unique identifier of the bookmark. */
+    VideoBookmarkId: string;
     PaginatedBookmarks: {
       bookmarks: components["schemas"]["Bookmark"][];
       /** @description Cursor for the next page, or null if no more results. */
@@ -1089,6 +1237,37 @@ export interface components {
        */
       lastSuccessfulFetchAt: string | null;
     };
+    VideoTask: {
+      id: string;
+      bookmarkId: string;
+      url: string;
+      awemeId: string | null;
+      /** @enum {string} */
+      status: "pending" | "running" | "completed" | "failed";
+      agentId: string | null;
+      error: string | null;
+      ossUrl: string | null;
+      assetId: string | null;
+      sizeBytes: number | null;
+      durationSecs: number | null;
+      /** Format: date-time */
+      createdAt: string;
+      /** Format: date-time */
+      claimedAt: string | null;
+      /** Format: date-time */
+      completedAt: string | null;
+    };
+    Transcript: {
+      provider?: string;
+      language?: string;
+      text: string;
+      segments?: {
+        start: number;
+        end: number;
+        text: string;
+      }[];
+      durationSecs?: number;
+    } | null;
   };
   responses: never;
   parameters: {
@@ -1106,6 +1285,10 @@ export interface components {
     BackupId: components["schemas"]["BackupId"];
     /** @description The unique identifier of the feed. */
     FeedId: components["schemas"]["FeedId"];
+    /** @description The unique identifier of the video download task. */
+    VideoTaskId: components["schemas"]["VideoTaskId"];
+    /** @description The unique identifier of the bookmark. */
+    VideoBookmarkId: components["schemas"]["VideoBookmarkId"];
   };
   requestBodies: never;
   headers: never;
@@ -3811,6 +3994,369 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  listVideoTasks: {
+    parameters: {
+      query?: {
+        /** @description Only return tasks with this status. */
+        status?: "pending" | "running" | "completed" | "failed";
+        /** @description Only return tasks of this bookmark. */
+        bookmarkId?: string;
+        /** @description Maximum number of tasks to return (1-200). Defaults to 50. */
+        limit?: number;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The video download tasks. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            tasks: components["schemas"]["VideoTask"][];
+          };
+        };
+      };
+      /** @description Unauthorized — the Bearer token is missing, invalid, or expired. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+    };
+  };
+  createVideoTask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description The bookmark to create the task for. */
+    requestBody?: {
+      content: {
+        "application/json": {
+          bookmarkId: string;
+          awemeId?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The bookmark already had an open task, it is returned without creating a new one. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            task: components["schemas"]["VideoTask"];
+            created: boolean;
+          };
+        };
+      };
+      /** @description A new task was created. */
+      201: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            task: components["schemas"]["VideoTask"];
+            created: boolean;
+          };
+        };
+      };
+      /** @description Unauthorized — the Bearer token is missing, invalid, or expired. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+    };
+  };
+  getVideoTask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The unique identifier of the video download task. */
+        taskId: components["parameters"]["VideoTaskId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The video download task. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            task: components["schemas"]["VideoTask"];
+          };
+        };
+      };
+      /** @description Unauthorized — the Bearer token is missing, invalid, or expired. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description The task doesn't exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  claimVideoTask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** @description An optional identifier of the claiming agent. */
+    requestBody?: {
+      content: {
+        "application/json": {
+          agentId?: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The claimed task, or a null task when there's nothing left to do. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            task: components["schemas"]["VideoTask"] & unknown;
+          };
+        };
+      };
+      /** @description Unauthorized — the Bearer token is missing, invalid, or expired. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+    };
+  };
+  completeVideoTask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The unique identifier of the video download task. */
+        taskId: components["parameters"]["VideoTaskId"];
+      };
+      cookie?: never;
+    };
+    /** @description The result of the download. */
+    requestBody?: {
+      content: {
+        "application/json": {
+          /** Format: uri */
+          ossUrl?: string;
+          assetId?: string;
+          sizeBytes?: number;
+          durationSecs?: number;
+          transcript?: {
+            provider?: string;
+            language?: string;
+            text: string;
+            segments?: {
+              start: number;
+              end: number;
+              text: string;
+            }[];
+            durationSecs?: number;
+          };
+        };
+      };
+    };
+    responses: {
+      /** @description The completed task. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            task: components["schemas"]["VideoTask"];
+          };
+        };
+      };
+      /** @description Unauthorized — the Bearer token is missing, invalid, or expired. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description The task doesn't exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  failVideoTask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The unique identifier of the video download task. */
+        taskId: components["parameters"]["VideoTaskId"];
+      };
+      cookie?: never;
+    };
+    /** @description The error message. */
+    requestBody?: {
+      content: {
+        "application/json": {
+          error: string;
+        };
+      };
+    };
+    responses: {
+      /** @description The failed task. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            task: components["schemas"]["VideoTask"];
+          };
+        };
+      };
+      /** @description Unauthorized — the Bearer token is missing, invalid, or expired. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description The task doesn't exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  resetVideoTask: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The unique identifier of the video download task. */
+        taskId: components["parameters"]["VideoTaskId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The reset task. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            task: components["schemas"]["VideoTask"];
+          };
+        };
+      };
+      /** @description Unauthorized — the Bearer token is missing, invalid, or expired. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
+        };
+      };
+      /** @description The task doesn't exist. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Error"];
+        };
+      };
+    };
+  };
+  getVideoTranscript: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        /** @description The unique identifier of the bookmark. */
+        bookmarkId: components["parameters"]["VideoBookmarkId"];
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description The transcript, or null when the video has none. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": {
+            transcript: components["schemas"]["Transcript"];
+          };
+        };
+      };
+      /** @description Unauthorized — the Bearer token is missing, invalid, or expired. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "text/plain": string;
         };
       };
     };

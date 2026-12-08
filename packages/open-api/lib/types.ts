@@ -7,6 +7,7 @@ import {
 } from "@karakeep/shared/types/highlights";
 import { zBookmarkListSchema } from "@karakeep/shared/types/lists";
 import { zGetTagResponseSchema } from "@karakeep/shared/types/tags";
+import { zVideoTaskSchema } from "@karakeep/shared/types/videos";
 
 export const ListSchema = zBookmarkListSchema.openapi("List");
 
@@ -66,3 +67,5 @@ export const PaginatedHighlightsSchema = z
   .openapi("PaginatedHighlights");
 
 export const TagSchema = zGetTagResponseSchema.openapi("Tag");
+
+export const VideoTaskSchema = zVideoTaskSchema.openapi("VideoTask");

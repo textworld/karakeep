@@ -7,5 +7,6 @@ import "./bookmarks.ts";
 import "./highlights.ts";
 import "./lists.ts";
 import "./tags.ts";
+import "./videos.ts";
 
 serveStdio(createMcpServer);

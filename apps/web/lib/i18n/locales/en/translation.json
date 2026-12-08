@@ -556,6 +556,10 @@
             "label": "Webhooks",
             "description": "Access webhook configuration."
           },
+          "videos": {
+            "label": "Videos",
+            "description": "Access video download tasks and transcripts."
+          },
           "subscriptions": {
             "label": "Subscriptions",
             "description": "Access subscription management."

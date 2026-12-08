@@ -24,6 +24,7 @@ import tags from "./routes/tags";
 import trpc from "./routes/trpc";
 import users from "./routes/users";
 import version from "./routes/version";
+import videos from "./routes/videos";
 import webhooks from "./routes/webhooks";
 
 const v1 = new Hono<{
@@ -37,6 +38,7 @@ const v1 = new Hono<{
   .route("/tags", tags)
   .route("/users", users)
   .route("/assets", assets)
+  .route("/videos", videos)
   .route("/admin", admin)
   .route("/rss", rss)
   .route("/backups", backups)

@@ -1,0 +1,391 @@
+// The video download tasks. Karakeep doesn't download videos itself: a task
+// is created for a video link (e.g. a Douyin link, after its crawl), an
+// external agent claims it through the API, downloads the video and reports
+// the result back — either as an asset uploaded through `POST /api/v1/assets`
+// or as the object storage (OSS) address of the video, plus optionally its
+// transcript (文稿).
+
+import { TRPCError } from "@trpc/server";
+import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
+
+import type { DB, KarakeepDBTransaction } from "@karakeep/db";
+import {
+  assets,
+  AssetTypes,
+  bookmarkLinks,
+  bookmarks,
+  transcripts,
+  videoDownloadTasks,
+} from "@karakeep/db/schema";
+import { silentDeleteAsset } from "@karakeep/shared-server";
+import {
+  ZTranscript,
+  ZVideoTaskResult,
+  ZVideoTaskStatus,
+  zVideoTaskSchema,
+} from "@karakeep/shared/types/videos";
+
+export type VideoTask = z.infer<typeof zVideoTaskSchema>;
+export type VideoTaskRow = typeof videoDownloadTasks.$inferSelect;
+export type TranscriptRow = typeof transcripts.$inferSelect;
+
+type Database = DB | KarakeepDBTransaction;
+
+const OPEN_STATUSES = ["pending", "running"] as const;
+
+function toVideoTask(row: VideoTaskRow): VideoTask {
+  return zVideoTaskSchema.parse(row);
+}
+
+async function assertBookmark(
+  db: Database,
+  userId: string,
+  bookmarkId: string,
+): Promise<string> {
+  const [bookmark] = await db
+    .select({ id: bookmarks.id, type: bookmarks.type, url: bookmarkLinks.url })
+    .from(bookmarks)
+    .leftJoin(bookmarkLinks, eq(bookmarkLinks.id, bookmarks.id))
+    .where(and(eq(bookmarks.id, bookmarkId), eq(bookmarks.userId, userId)))
+    .limit(1);
+  if (!bookmark) {
+    throw new TRPCError({ code: "NOT_FOUND", message: "Bookmark not found" });
+  }
+  if (bookmark.type !== "link" || !bookmark.url) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Video download tasks can only be created for link bookmarks",
+    });
+  }
+  return bookmark.url;
+}
+
+export class VideoTasks {
+  /**
+   * Creates a download task for a link bookmark. When the bookmark already
+   * has an open task, that one is returned instead of creating a duplicate.
+   */
+  static async createTask(
+    db: Database,
+    input: {
+      userId: string;
+      bookmarkId: string;
+      awemeId?: string;
+      /** Defaults to the bookmark's own URL. */
+      url?: string;
+    },
+  ): Promise<{ task: VideoTask; created: boolean }> {
+    const url =
+      input.url ?? (await assertBookmark(db, input.userId, input.bookmarkId));
+
+    const [openTask] = await db
+      .select()
+      .from(videoDownloadTasks)
+      .where(
+        and(
+          eq(videoDownloadTasks.bookmarkId, input.bookmarkId),
+          eq(videoDownloadTasks.userId, input.userId),
+          inArray(videoDownloadTasks.status, [...OPEN_STATUSES]),
+        ),
+      )
+      .limit(1);
+    if (openTask) {
+      return { task: toVideoTask(openTask), created: false };
+    }
+
+    const [row] = await db
+      .insert(videoDownloadTasks)
+      .values({
+        userId: input.userId,
+        bookmarkId: input.bookmarkId,
+        url,
+        awemeId: input.awemeId,
+      })
+      .returning();
+    return { task: toVideoTask(row), created: true };
+  }
+
+  /**
+   * Atomically claims the oldest pending task of the user. Returns null when
+   * there's nothing left to do.
+   */
+  static async claimNextTask(
+    db: Database,
+    input: { userId: string; agentId?: string },
+  ): Promise<VideoTask | null> {
+    // better-sqlite3 transactions are synchronous: keep the callback free of
+    // any await.
+    return await db.transaction((tx) => {
+      const [candidate] = tx
+        .select({ id: videoDownloadTasks.id })
+        .from(videoDownloadTasks)
+        .where(
+          and(
+            eq(videoDownloadTasks.userId, input.userId),
+            eq(videoDownloadTasks.status, "pending"),
+          ),
+        )
+        .orderBy(asc(videoDownloadTasks.createdAt))
+        .limit(1)
+        .all();
+      if (!candidate) {
+        return null;
+      }
+
+      const [claimed] = tx
+        .update(videoDownloadTasks)
+        .set({
+          status: "running",
+          agentId: input.agentId ?? null,
+          claimedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(videoDownloadTasks.id, candidate.id),
+            eq(videoDownloadTasks.status, "pending"),
+          ),
+        )
+        .returning()
+        .all();
+      return claimed ? toVideoTask(claimed) : null;
+    });
+  }
+
+  static async listTasks(
+    db: Database,
+    input: {
+      userId: string;
+      status?: ZVideoTaskStatus;
+      bookmarkId?: string;
+      limit?: number;
+    },
+  ): Promise<VideoTask[]> {
+    const conditions = [eq(videoDownloadTasks.userId, input.userId)];
+    if (input.status) {
+      conditions.push(eq(videoDownloadTasks.status, input.status));
+    }
+    if (input.bookmarkId) {
+      conditions.push(eq(videoDownloadTasks.bookmarkId, input.bookmarkId));
+    }
+    const rows = await db
+      .select()
+      .from(videoDownloadTasks)
+      .where(and(...conditions))
+      .orderBy(desc(videoDownloadTasks.createdAt))
+      .limit(Math.min(input.limit ?? 50, 200));
+    return rows.map(toVideoTask);
+  }
+
+  static async getTask(
+    db: Database,
+    input: { userId: string; taskId: string },
+  ): Promise<VideoTask> {
+    const [row] = await db
+      .select()
+      .from(videoDownloadTasks)
+      .where(
+        and(
+          eq(videoDownloadTasks.id, input.taskId),
+          eq(videoDownloadTasks.userId, input.userId),
+        ),
+      )
+      .limit(1);
+    if (!row) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Task not found" });
+    }
+    return toVideoTask(row);
+  }
+
+  /**
+   * Marks a task as completed and records the agent's result. When the agent
+   * uploaded the video itself, the asset is attached to the bookmark as its
+   * video (replacing a previously attached one).
+   */
+  static async completeTask(
+    db: Database,
+    input: { userId: string; taskId: string } & ZVideoTaskResult,
+  ): Promise<VideoTask> {
+    const task = await this.getTask(db, input);
+    if (task.status === "completed") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Task is already completed",
+      });
+    }
+
+    if (input.assetId) {
+      await this.attachVideoAsset(db, {
+        userId: input.userId,
+        bookmarkId: task.bookmarkId,
+        assetId: input.assetId,
+      });
+    }
+
+    const [row] = await db
+      .update(videoDownloadTasks)
+      .set({
+        status: "completed",
+        ossUrl: input.ossUrl ?? null,
+        assetId: input.assetId ?? null,
+        sizeBytes: input.sizeBytes ?? null,
+        durationSecs: input.durationSecs ?? null,
+        error: null,
+        completedAt: new Date(),
+      })
+      .where(eq(videoDownloadTasks.id, input.taskId))
+      .returning();
+
+    if (input.transcript) {
+      await this.saveTranscript(db, {
+        userId: input.userId,
+        bookmarkId: task.bookmarkId,
+        transcript: input.transcript,
+        durationSecs: input.durationSecs ?? null,
+      });
+    }
+
+    return toVideoTask(row);
+  }
+
+  static async failTask(
+    db: Database,
+    input: { userId: string; taskId: string; error: string },
+  ): Promise<VideoTask> {
+    const task = await this.getTask(db, input);
+    if (task.status === "completed") {
+      throw new TRPCError({
+        code: "BAD_REQUEST",
+        message: "Task is already completed",
+      });
+    }
+    const [row] = await db
+      .update(videoDownloadTasks)
+      .set({
+        status: "failed",
+        error: input.error,
+        completedAt: new Date(),
+      })
+      .where(eq(videoDownloadTasks.id, input.taskId))
+      .returning();
+    return toVideoTask(row);
+  }
+
+  /**
+   * Reopens a failed task (e.g. to retry it with a different agent). Running
+   * tasks are reset to pending so that they can be claimed again.
+   */
+  static async resetTask(
+    db: Database,
+    input: { userId: string; taskId: string },
+  ): Promise<VideoTask> {
+    await this.getTask(db, input);
+    const [row] = await db
+      .update(videoDownloadTasks)
+      .set({
+        status: "pending",
+        agentId: null,
+        claimedAt: null,
+        completedAt: null,
+        error: null,
+      })
+      .where(eq(videoDownloadTasks.id, input.taskId))
+      .returning();
+    return toVideoTask(row);
+  }
+
+  static async getTranscript(
+    db: Database,
+    input: { userId: string; bookmarkId: string },
+  ): Promise<TranscriptRow | null> {
+    const [row] = await db
+      .select()
+      .from(transcripts)
+      .where(
+        and(
+          eq(transcripts.bookmarkId, input.bookmarkId),
+          eq(transcripts.userId, input.userId),
+        ),
+      )
+      .limit(1);
+    return row ?? null;
+  }
+
+  static async saveTranscript(
+    db: Database,
+    input: {
+      userId: string;
+      bookmarkId: string;
+      transcript: ZTranscript;
+      durationSecs?: number | null;
+    },
+  ): Promise<void> {
+    await db
+      .insert(transcripts)
+      .values({
+        userId: input.userId,
+        bookmarkId: input.bookmarkId,
+        provider: input.transcript.provider,
+        language: input.transcript.language,
+        text: input.transcript.text,
+        segments: input.transcript.segments,
+        durationSecs:
+          input.transcript.durationSecs ?? input.durationSecs ?? null,
+      })
+      .onConflictDoUpdate({
+        target: transcripts.bookmarkId,
+        set: {
+          provider: input.transcript.provider,
+          language: input.transcript.language,
+          text: input.transcript.text,
+          segments: input.transcript.segments,
+          durationSecs:
+            input.transcript.durationSecs ?? input.durationSecs ?? null,
+        },
+      });
+  }
+
+  /**
+   * Attaches an uploaded asset to a bookmark as its video, replacing the
+   * video asset that was there before (if any).
+   */
+  private static async attachVideoAsset(
+    db: Database,
+    input: { userId: string; bookmarkId: string; assetId: string },
+  ): Promise<void> {
+    const [asset] = await db
+      .select({ id: assets.id })
+      .from(assets)
+      .where(and(eq(assets.id, input.assetId), eq(assets.userId, input.userId)))
+      .limit(1);
+    if (!asset) {
+      throw new TRPCError({ code: "NOT_FOUND", message: "Asset not found" });
+    }
+
+    await db
+      .update(assets)
+      .set({
+        bookmarkId: input.bookmarkId,
+        assetType: AssetTypes.LINK_VIDEO,
+      })
+      .where(eq(assets.id, input.assetId));
+
+    // The bookmark has at most one video asset; silently drop the old one.
+    const rows = await db
+      .select({ id: assets.id })
+      .from(assets)
+      .where(
+        and(
+          eq(assets.bookmarkId, input.bookmarkId),
+          eq(assets.userId, input.userId),
+          eq(assets.assetType, AssetTypes.LINK_VIDEO),
+        ),
+      )
+      .limit(2);
+    const oldAsset = rows.find((row) => row.id !== input.assetId);
+    if (oldAsset) {
+      await db.delete(assets).where(eq(assets.id, oldAsset.id));
+      await silentDeleteAsset(input.userId, oldAsset.id);
+    }
+  }
+}

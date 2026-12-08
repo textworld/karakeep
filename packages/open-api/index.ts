@@ -17,6 +17,7 @@ import { registry as highlightsRegistry } from "./lib/highlights";
 import { registry as listsRegistry } from "./lib/lists";
 import { registry as tagsRegistry } from "./lib/tags";
 import { registry as userRegistry } from "./lib/users";
+import { registry as videosRegistry } from "./lib/videos";
 
 function getOpenApiDocumentation() {
   const registry = new OpenAPIRegistry([
@@ -30,6 +31,7 @@ function getOpenApiDocumentation() {
     adminRegistry,
     backupsRegistry,
     feedsRegistry,
+    videosRegistry,
   ]);
 
   const generator = new OpenApiGeneratorV3(registry.definitions);

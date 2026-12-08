@@ -13,6 +13,7 @@ export const API_KEY_SCOPE_RESOURCES = [
   "rules",
   "tags",
   "users",
+  "videos",
   "webhooks",
   "importSessions",
   "subscriptions",
