@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  extractAwemeId,
-  findPlayUrl,
-  parseCollectionCursor,
-  parseCollectionResponse,
-  stripDouyinWatermark,
-} from "./douyin";
+import { extractAwemeId, findPlayUrl, stripDouyinWatermark } from "./douyin";
 
 describe("extractAwemeId", () => {
   it("extracts it from a long link", () => {
@@ -64,64 +58,5 @@ describe("findPlayUrl", () => {
   it("returns null when there is no play_addr", () => {
     expect(findPlayUrl({})).toBeNull();
     expect(findPlayUrl(null)).toBeNull();
-  });
-});
-
-describe("parseCollectionResponse", () => {
-  const rawItem = {
-    aweme_id: "7251234567890123456",
-    desc: "视频标题",
-    video: { duration: 123456 },
-    share_info: { share_url: "https://v.douyin.com/abc/" },
-  };
-
-  it("normalizes the aweme list", () => {
-    expect(parseCollectionResponse({ aweme_list: [rawItem] })).toEqual([
-      {
-        awemeId: "7251234567890123456",
-        desc: "视频标题",
-        url: "https://v.douyin.com/abc/",
-        durationSecs: 123, // TikHub reports milliseconds
-      },
-    ]);
-  });
-
-  it("falls back to the long link when there's no share url", () => {
-    expect(
-      parseCollectionResponse({
-        aweme_list: [{ ...rawItem, share_info: undefined }],
-      })[0].url,
-    ).toBe("https://www.douyin.com/video/7251234567890123456");
-  });
-
-  it("drops items without an id and dedupes", () => {
-    expect(
-      parseCollectionResponse({
-        aweme_list: [rawItem, { desc: "no id" }, rawItem],
-      }),
-    ).toHaveLength(1);
-  });
-
-  it("returns an empty list for malformed payloads", () => {
-    expect(parseCollectionResponse(null)).toEqual([]);
-    expect(parseCollectionResponse({})).toEqual([]);
-    expect(parseCollectionResponse({ aweme_list: "nope" })).toEqual([]);
-  });
-});
-
-describe("parseCollectionCursor", () => {
-  it("reads the cursor and has_more flag", () => {
-    expect(parseCollectionCursor({ cursor: 42, has_more: 1 })).toEqual({
-      cursor: 42,
-      hasMore: true,
-    });
-    expect(parseCollectionCursor({ cursor: 42, has_more: 0 })).toEqual({
-      cursor: 42,
-      hasMore: false,
-    });
-  });
-
-  it("defaults to zero when the payload is malformed", () => {
-    expect(parseCollectionCursor(null)).toEqual({ cursor: 0, hasMore: false });
   });
 });

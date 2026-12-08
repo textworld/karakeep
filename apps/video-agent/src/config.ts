@@ -10,13 +10,6 @@ export const configSchema = z.object({
   TIKHUB_BASE_URL: z.string().url().default("https://api.tikhub.io"),
   TIKHUB_TIMEOUT_SEC: z.coerce.number().default(60),
 
-  // Douyin favorites sync. Set the cookie of your douyin.com web session to
-  // enable it (needs a logged-in session; see docs for how to copy it).
-  DOUYIN_COOKIE: z.string().optional(),
-  SYNC_INTERVAL_SEC: z.coerce.number().default(1800),
-  SYNC_PAGE_SIZE: z.coerce.number().int().min(1).max(50).default(20),
-  SYNC_MAX_ITEMS_PER_RUN: z.coerce.number().int().min(1).default(100),
-
   // Task worker
   TASK_POLL_INTERVAL_SEC: z.coerce.number().default(15),
   AGENT_ID: z.string().default(`${process.pid}`),

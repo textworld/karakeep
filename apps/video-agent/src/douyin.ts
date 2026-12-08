@@ -6,11 +6,6 @@
 //   2. Ask TikHub (douyin/web/fetch_one_video) for the video metadata, which
 //      includes a watermarked play URL.
 //   3. Turn it into a watermark-free URL by replacing `playwm` with `play`.
-//
-// and its favorites ("v10 收藏") sync:
-//
-//   POST douyin/web/fetch_user_collection_videos with the user's own web
-//   cookie returns the favorited videos, paginated by `max_cursor`.
 
 export const DOUYIN_USER_AGENT =
   "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) " +
@@ -65,74 +60,6 @@ export function findPlayUrl(data: unknown, depth = 0): string | null {
     }
   }
   return null;
-}
-
-/** One favorited video, in the shape the sync loop needs. */
-export interface CollectionItem {
-  awemeId: string;
-  desc: string | null;
-  /** The URL to bookmark, preferring TikHub's stable share URL. */
-  url: string;
-  durationSecs: number | null;
-}
-
-interface RawCollectionItem {
-  aweme_id?: string;
-  desc?: string;
-  video?: { duration?: number };
-  share_info?: { share_url?: string };
-}
-
-/**
- * Extracts the favorited videos from a fetch_user_collection_videos payload,
- * dropping items without an aweme id and de-duplicating by id.
- */
-export function parseCollectionResponse(
-  data: { aweme_list?: unknown } | null | undefined,
-): CollectionItem[] {
-  const list = data?.aweme_list;
-  if (!Array.isArray(list)) {
-    return [];
-  }
-  const seen = new Set<string>();
-  const items: CollectionItem[] = [];
-  for (const raw of list as RawCollectionItem[]) {
-    const awemeId = typeof raw?.aweme_id === "string" ? raw.aweme_id : null;
-    if (!awemeId || seen.has(awemeId)) {
-      continue;
-    }
-    seen.add(awemeId);
-    // The share URL keeps the bookmark alive even when the video page moves;
-    // the long link is the fallback that still resolves to the video.
-    const url =
-      typeof raw.share_info?.share_url === "string" &&
-      raw.share_info.share_url.startsWith("http")
-        ? raw.share_info.share_url
-        : `https://www.douyin.com/video/${awemeId}`;
-    // TikHub reports the video duration in milliseconds; the music duration
-    // in seconds. Only trust the video field.
-    const durationMs = raw.video?.duration;
-    const durationSecs =
-      typeof durationMs === "number" && durationMs > 0
-        ? Math.round(durationMs / 1000)
-        : null;
-    items.push({
-      awemeId,
-      desc: typeof raw.desc === "string" ? raw.desc : null,
-      url,
-      durationSecs,
-    });
-  }
-  return items;
-}
-
-/** The pagination result of a collection page. */
-export function parseCollectionCursor(
-  data: { cursor?: unknown; has_more?: unknown } | null | undefined,
-): { cursor: number; hasMore: boolean } {
-  const cursor = typeof data?.cursor === "number" ? data.cursor : 0;
-  const hasMore = data?.has_more === 1 || data?.has_more === true;
-  return { cursor, hasMore };
 }
 
 /**

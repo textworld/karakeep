@@ -1,15 +1,16 @@
 // The Karakeep video agent.
 //
-// Two independent loops:
+// Karakeep doesn't download videos itself: whenever a Douyin link is
+// bookmarked (the crawler creates a video download task for it, see the
+// /api/v1/videos API). This agent periodically polls the server for the
+// pending tasks, and for every claimed task:
 //
-//   - The sync loop (optional, enabled with DOUYIN_COOKIE): periodically
-//     pulls the user's Douyin favorites through TikHub and creates a link
-//     bookmark in karakeep for every new one. Karakeep's crawler processes
-//     the bookmarks and creates video download tasks for them.
-//
-//   - The worker loop: claims video download tasks from karakeep, downloads
-//     the watermark-free video, uploads it as a karakeep asset, transcribes
-//     it (ASR, optional) and reports the asset id and the transcript back.
+//   1. Resolves the bookmark's URL to its aweme_id.
+//   2. Fetches the video metadata through TikHub and downloads the
+//      watermark-free video (playwm -> play).
+//   3. Uploads the video as a karakeep asset (attached to the bookmark).
+//   4. Transcribes it through an OpenAI-compatible ASR endpoint (optional)
+//      and reports the asset id, size, duration and transcript back.
 //
 // Configure it with the environment variables documented in the README.
 
@@ -17,7 +18,6 @@ import { processTask } from "./agent";
 import type { AsrConfig } from "./asr";
 import { loadConfig } from "./config";
 import { KarakeepApi } from "./karakeep";
-import { syncFavoritesOnce } from "./sync";
 import { TikHubClient } from "./tikhub";
 
 const config = loadConfig();
@@ -30,7 +30,7 @@ const karakeep = new KarakeepApi(
 
 if (!config.TIKHUB_API_KEY) {
   console.error(
-    "[video-agent] TIKHUB_API_KEY isn't set: without it the agent can neither sync favorites nor download Douyin videos. Exiting.",
+    "[video-agent] TIKHUB_API_KEY isn't set: without it the agent can't resolve or download Douyin videos. Exiting.",
   );
   process.exit(1);
 }
@@ -57,7 +57,6 @@ const deps = {
   tikhub,
   asrConfig,
   videoMaxSizeBytes: config.VIDEO_MAX_SIZE_MB * 1024 * 1024,
-  agentId: config.AGENT_ID,
 };
 
 let stopping = false;
@@ -105,31 +104,4 @@ async function workerLoop(): Promise<void> {
   log("Worker loop stopped");
 }
 
-async function syncLoop(): Promise<void> {
-  if (!config.DOUYIN_COOKIE) {
-    log("DOUYIN_COOKIE isn't set: the favorites sync loop is disabled");
-    return;
-  }
-  log(
-    `Favorites sync loop started (every ${config.SYNC_INTERVAL_SEC}s, up to ${config.SYNC_MAX_ITEMS_PER_RUN} bookmarks per run)`,
-  );
-  while (!stopping) {
-    try {
-      await syncFavoritesOnce(
-        { karakeep, tikhub, log },
-        {
-          cookie: config.DOUYIN_COOKIE,
-          pageSize: config.SYNC_PAGE_SIZE,
-          maxItemsPerRun: config.SYNC_MAX_ITEMS_PER_RUN,
-        },
-        config.DATA_DIR,
-      );
-    } catch (error) {
-      log(`Favorites sync failed: ${error}`);
-    }
-    await sleep(config.SYNC_INTERVAL_SEC * 1000);
-  }
-  log("Favorites sync loop stopped");
-}
-
-await Promise.all([workerLoop(), syncLoop()]);
+await workerLoop();

@@ -70,27 +70,7 @@ export class TikHubClient {
     let lastError: unknown;
     for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
       try {
-        return await this.request<T>("GET", path, undefined, params, signal);
-      } catch (e) {
-        lastError = e;
-        if (attempt === this.maxRetries || !isRetryableError(e)) {
-          break;
-        }
-        await delay(RETRY_BASE_DELAY_MS * (attempt + 1), signal);
-      }
-    }
-    throw lastError;
-  }
-
-  /**
-   * Performs a POST request with a JSON body and returns the `data` field of
-   * the response envelope.
-   */
-  async post<T>(path: string, body: unknown, signal?: AbortSignal): Promise<T> {
-    let lastError: unknown;
-    for (let attempt = 0; attempt <= this.maxRetries; attempt++) {
-      try {
-        return await this.request<T>("POST", path, body, {}, signal);
+        return await this.request<T>("GET", path, params, signal);
       } catch (e) {
         lastError = e;
         if (attempt === this.maxRetries || !isRetryableError(e)) {
@@ -103,9 +83,8 @@ export class TikHubClient {
   }
 
   private async request<T>(
-    method: "GET" | "POST",
+    method: "GET",
     path: string,
-    body: unknown,
     params: Record<string, string | number | undefined>,
     signal?: AbortSignal,
   ): Promise<T> {
@@ -117,15 +96,13 @@ export class TikHubClient {
     }
 
     const response = await fetch(url, {
-      method,
+      method: "GET",
       headers: {
         Authorization: `Bearer ${this.apiKey}`,
         Accept: "application/json",
         "User-Agent":
           "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-        ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
       signal: signal
         ? AbortSignal.any([AbortSignal.timeout(this.timeoutMs), signal])
         : AbortSignal.timeout(this.timeoutMs),

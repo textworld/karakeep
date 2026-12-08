@@ -27,7 +27,6 @@ interface AgentDeps {
   tikhub: TikHubClient;
   asrConfig: AsrConfig | null;
   videoMaxSizeBytes: number;
-  agentId: string;
 }
 
 export async function processTask(

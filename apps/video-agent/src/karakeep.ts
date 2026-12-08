@@ -45,19 +45,6 @@ export class KarakeepApi {
     });
   }
 
-  /** Creates a link bookmark; karakeep dedups by URL itself. */
-  async createLinkBookmark(url: string): Promise<string> {
-    const res = await this.client.POST("/bookmarks", {
-      body: { type: "link", url },
-    });
-    if (!res.data) {
-      throw new Error(
-        `Failed to create a bookmark for ${url}: ${JSON.stringify(res.error)}`,
-      );
-    }
-    return res.data.id;
-  }
-
   /** Atomically claims the oldest pending video download task, or null. */
   async claimTask(agentId: string): Promise<VideoTask | null> {
     const res = await this.client.POST("/videos/tasks/claim", {
