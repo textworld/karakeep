@@ -73,3 +73,6 @@ auth_failures.log
 .codex
 .claude/worktrees
 jean.json
+
+# Local dev server logs
+.dev-logs/
