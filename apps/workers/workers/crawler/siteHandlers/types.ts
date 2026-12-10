@@ -1,4 +1,4 @@
-import type { ParseSubprocessOutput } from "../../utils/parseHtmlSubprocessIpc";
+import type { ParseSubprocessOutput } from "../../utils/html/parseHtmlSubprocessIpc";
 import type { CrawlContext } from "../common";
 
 /**
