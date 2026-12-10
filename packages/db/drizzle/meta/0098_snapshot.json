@@ -1,7 +1,11 @@
 {
   "version": "6",
   "dialect": "sqlite",
+<<<<<<< HEAD
   "id": "c0f10388-7c6d-4c9c-a134-3a28d26d02f2",
+=======
+  "id": "43d7a4d1-a7e2-44a0-8059-2bdf13c9a118",
+>>>>>>> main
   "prevId": "d02183f9-dc53-4bc5-be51-e42153495c3a",
   "tables": {
     "account": {
@@ -2007,11 +2011,20 @@
         }
       },
       "indexes": {
+<<<<<<< HEAD
         "importStaging_session_status_idx": {
           "name": "importStaging_session_status_idx",
           "columns": [
             "importSessionId",
             "status"
+=======
+        "importStaging_session_status_createdAt_idx": {
+          "name": "importStaging_session_status_createdAt_idx",
+          "columns": [
+            "importSessionId",
+            "status",
+            "createdAt"
+>>>>>>> main
           ],
           "isUnique": false
         },
@@ -3274,6 +3287,7 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+<<<<<<< HEAD
     "transcripts": {
       "name": "transcripts",
       "columns": {
@@ -3389,6 +3403,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+=======
+>>>>>>> main
     "userReadingProgress": {
       "name": "userReadingProgress",
       "columns": {
@@ -3774,6 +3790,7 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+<<<<<<< HEAD
     "videoDownloadTask": {
       "name": "videoDownloadTask",
       "columns": {
@@ -3934,6 +3951,8 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
+=======
+>>>>>>> main
     "webhooks": {
       "name": "webhooks",
       "columns": {
