@@ -16,10 +16,17 @@ export const configSchema = z.object({
 
   // ASR (OpenAI-compatible /audio/transcriptions endpoint, e.g. whisper).
   // When OPENAI_API_KEY isn't set, videos are reported without a transcript.
+  // Local Qwen3-ASR (QWEN_ASR_SCRIPT) takes precedence over the endpoint.
   OPENAI_API_KEY: z.string().optional(),
   OPENAI_BASE_URL: z.string().url().default("https://api.openai.com/v1"),
   ASR_MODEL: z.string().default("whisper-1"),
   ASR_LANGUAGE: z.string().optional(),
+
+  // Local Qwen3-ASR: path to the checkout (or its transcribe.py).
+  QWEN_ASR_SCRIPT: z.string().optional(),
+  QWEN_ASR_PYTHON: z.string().optional(),
+  QWEN_ASR_MODEL_DIR: z.string().optional(),
+  QWEN_ASR_DEVICE: z.string().optional(),
 
   // Where the agent keeps its cursor file and temporary downloads.
   DATA_DIR: z.string().default("~/.local/share/karakeep-video-agent"),

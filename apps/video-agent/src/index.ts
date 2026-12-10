@@ -40,16 +40,28 @@ const tikhub = new TikHubClient(
   config.TIKHUB_TIMEOUT_SEC * 1000,
 );
 
-const asrConfig: AsrConfig | null = config.OPENAI_API_KEY
+const asrConfig: AsrConfig | null = config.QWEN_ASR_SCRIPT
   ? {
-      apiKey: config.OPENAI_API_KEY,
-      baseUrl: config.OPENAI_BASE_URL,
-      model: config.ASR_MODEL,
+      kind: "qwen",
+      scriptPath: config.QWEN_ASR_SCRIPT,
+      pythonPath: config.QWEN_ASR_PYTHON,
+      modelDir: config.QWEN_ASR_MODEL_DIR,
+      device: config.QWEN_ASR_DEVICE,
       language: config.ASR_LANGUAGE,
     }
-  : null;
+  : config.OPENAI_API_KEY
+    ? {
+        kind: "openai",
+        apiKey: config.OPENAI_API_KEY,
+        baseUrl: config.OPENAI_BASE_URL,
+        model: config.ASR_MODEL,
+        language: config.ASR_LANGUAGE,
+      }
+    : null;
 if (!asrConfig) {
-  log("OPENAI_API_KEY isn't set: videos will be reported without a transcript");
+  log(
+    "Neither QWEN_ASR_SCRIPT nor OPENAI_API_KEY is set: videos will be reported without a transcript",
+  );
 }
 
 const deps = {

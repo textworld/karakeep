@@ -3,8 +3,13 @@
 // OpenAIWhisperProvider does: upload the media file, ask for verbose_json so
 // that the per-segment timestamps come back as well.
 
+import { execFile } from "child_process";
 import * as fs from "fs";
+import * as os from "os";
 import * as path from "path";
+import { promisify } from "util";
+
+const execFileAsync = promisify(execFile);
 
 export interface Transcript {
   provider: string;
@@ -14,12 +19,27 @@ export interface Transcript {
   durationSecs: number | null;
 }
 
-export interface AsrConfig {
+export interface OpenAiAsrConfig {
+  kind: "openai";
   apiKey: string;
   baseUrl: string;
   model: string;
   language?: string;
 }
+
+/** The local Qwen3-ASR CLI (transcribe.py of the qwen3-asr checkout). */
+export interface QwenAsrConfig {
+  kind: "qwen";
+  /** Path to the repo checkout (or to transcribe.py directly). */
+  scriptPath: string;
+  /** Path to the venv's python.exe. Defaults to <scriptPath>/.venv/Scripts/python.exe. */
+  pythonPath?: string;
+  modelDir?: string;
+  device?: string;
+  language?: string;
+}
+
+export type AsrConfig = OpenAiAsrConfig | QwenAsrConfig;
 
 export class AsrError extends Error {
   constructor(
@@ -36,6 +56,10 @@ export async function transcribeFile(
   config: AsrConfig,
   signal?: AbortSignal,
 ): Promise<Transcript> {
+  if (config.kind === "qwen") {
+    return transcribeWithQwen(filePath, config);
+  }
+
   const data = await fs.promises.readFile(filePath);
   const form = new FormData();
   form.append(
@@ -104,6 +128,71 @@ export async function transcribeFile(
     segments,
     durationSecs: typeof body.duration === "number" ? body.duration : null,
   };
+}
+
+/**
+ * Transcribes with the local Qwen3-ASR CLI (transcribe.py). It accepts video
+ * files directly (mp4/webm/mkv/...), writes <stem>.json into outDir with
+ * { language, text, duration_sec } and returns it as a Transcript. No word
+ * level timestamps, so segments stay empty.
+ */
+async function transcribeWithQwen(
+  filePath: string,
+  config: QwenAsrConfig,
+): Promise<Transcript> {
+  const script = config.scriptPath.toLowerCase().endsWith(".py")
+    ? config.scriptPath
+    : path.join(config.scriptPath, "transcribe.py");
+  const python =
+    config.pythonPath ??
+    path.join(path.dirname(script), ".venv", "Scripts", "python.exe");
+
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "qwen-asr-"));
+  try {
+    const args = [
+      script,
+      filePath,
+      "--json",
+      "--out-dir",
+      outDir,
+      "--quiet",
+      ...(config.modelDir ? ["--model", config.modelDir] : []),
+      ...(config.device ? ["--device", config.device] : []),
+      ...(config.language ? ["--language", config.language] : []),
+    ];
+    await execFileAsync(python, args, {
+      timeout: 20 * 60_000,
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    });
+
+    const jsonPath = path.join(
+      outDir,
+      `${path.basename(filePath, path.extname(filePath))}.json`,
+    );
+    let body: { language?: string; text?: string; duration_sec?: number };
+    try {
+      body = JSON.parse(await fs.promises.readFile(jsonPath, "utf8"));
+    } catch {
+      throw new AsrError("The Qwen3-ASR CLI didn't produce a result json");
+    }
+    if (typeof body.text !== "string" || body.text.trim().length === 0) {
+      throw new AsrError("The Qwen3-ASR CLI returned no transcript text");
+    }
+
+    return {
+      provider: `qwen3-asr${config.modelDir ? ` (${path.basename(config.modelDir)})` : ""}`,
+      language: body.language ?? config.language ?? null,
+      text: body.text,
+      segments: [],
+      durationSecs:
+        typeof body.duration_sec === "number" && body.duration_sec > 0
+          ? body.duration_sec
+          : null,
+    };
+  } finally {
+    await fs.promises.rm(outDir, { recursive: true, force: true });
+  }
 }
 
 function contentTypeForExtension(filePath: string): string {
