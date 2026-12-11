@@ -106,6 +106,32 @@ export class KarakeepApi {
     }
   }
 
+  async getBookmark(bookmarkId: string) {
+    const res = await this.client.GET("/bookmarks/{bookmarkId}", {
+      params: { path: { bookmarkId } },
+    });
+    if (!res.data) {
+      throw new Error(
+        `Failed to get the bookmark ${bookmarkId}: ${JSON.stringify(res.error)}`,
+      );
+    }
+    return res.data;
+  }
+
+  async detachAsset(bookmarkId: string, assetId: string): Promise<void> {
+    const res = await this.client.DELETE(
+      "/bookmarks/{bookmarkId}/assets/{assetId}",
+      {
+        params: { path: { bookmarkId, assetId } },
+      },
+    );
+    if (res.error) {
+      throw new Error(
+        `Failed to detach the asset ${assetId} from the bookmark ${bookmarkId}: ${JSON.stringify(res.error)}`,
+      );
+    }
+  }
+
   async attachAsset(
     bookmarkId: string,
     assetId: string,

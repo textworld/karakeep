@@ -178,6 +178,15 @@ async function updateBookmarkMetadata(
       `${task.id}-cover.jpeg`,
       "image/jpeg",
     );
+    // At most one banner per bookmark: drop the old one (e.g. the anti-bot
+    // page's placeholder the crawler stored) before attaching the cover.
+    const current = await deps.karakeep.getBookmark(task.bookmarkId);
+    const oldBanner =
+      current.content?.type === "link" ? current.content.imageAssetId : null;
+    if (oldBanner && oldBanner !== assetId) {
+      await deps.karakeep.detachAsset(task.bookmarkId, oldBanner);
+      log(`Detached the old banner asset ${oldBanner}`);
+    }
     await deps.karakeep.attachAsset(task.bookmarkId, assetId, "bannerImage");
     log(`Attached the cover as the banner asset ${assetId}`);
   } finally {
