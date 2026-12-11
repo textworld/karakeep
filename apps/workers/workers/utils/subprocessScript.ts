@@ -22,8 +22,10 @@ export function getScriptCommand(
   const args = [`--max-old-space-size=${maxOldSpaceSizeMb}`, scriptPath];
 
   if (scriptPath.endsWith(".ts")) {
-    // Dev mode: use tsx to run TypeScript directly
-    return { cmd: "tsx", args };
+    // Dev mode: run TypeScript through tsx. Via node's --import rather than
+    // the tsx CLI, which Windows' execa can't resolve (.cmd shims aren't
+    // executable files) and which opens an IPC pipe some sandboxes block.
+    return { cmd: process.execPath, args: ["--import", "tsx", ...args] };
   }
 
   return { cmd: process.execPath, args };

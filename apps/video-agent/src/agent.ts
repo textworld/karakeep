@@ -99,17 +99,22 @@ export async function processTask(
       assetId,
       sizeBytes: size,
       durationSecs:
-        transcript?.durationSecs ??
-        (typeof durationMs === "number" && durationMs > 0
-          ? Math.round(durationMs / 1000)
-          : undefined),
+        Math.round(
+          transcript?.durationSecs ??
+            (typeof durationMs === "number" && durationMs > 0
+              ? durationMs / 1000
+              : 0),
+        ) || undefined,
       transcript: transcript
         ? {
             provider: transcript.provider,
             language: transcript.language ?? undefined,
             text: transcript.text,
             segments: transcript.segments,
-            durationSecs: transcript.durationSecs ?? undefined,
+            durationSecs:
+              transcript.durationSecs != null
+                ? Math.round(transcript.durationSecs)
+                : undefined,
           }
         : undefined,
     });
