@@ -1433,6 +1433,7 @@
     "toggle_highlights": "Toggle highlights",
     "close_highlights": "Close highlights",
     "print": "Print",
+    "transcript": "Transcript",
     "highlights_saved_count": "{{count}} saved",
     "unavailable_view": {
       "no_screenshot": "No screenshot saved"

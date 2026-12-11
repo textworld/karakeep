@@ -68,6 +68,7 @@ import LinkContentSection, {
 import { NoteEditor } from "./NoteEditor";
 import { hostname } from "./SavedPageOverview";
 import { TextContentSection } from "./TextContentSection";
+import VideoTranscriptBox from "./VideoTranscriptBox";
 
 const NARROW_TAB_CLASS =
   "h-9 px-2 hover:text-foreground data-[state=active]:bg-muted data-[state=active]:shadow-sm data-[state=active]:ring-1 data-[state=active]:ring-border max-sm:h-11 [@media(pointer:coarse)]:h-11";
@@ -556,6 +557,7 @@ export default function BookmarkPreview({
       )}
       <Separator />
       <NoteEditor key={bookmark.id} bookmark={bookmark} disabled={!isOwner} />
+      <VideoTranscriptBox bookmark={bookmark} readOnly={!isOwner} />
       <HighlightsBox bookmarkId={bookmark.id} readOnly={!isOwner} />
       <Separator />
       <AttachmentBox bookmark={bookmark} readOnly={!isOwner} />
