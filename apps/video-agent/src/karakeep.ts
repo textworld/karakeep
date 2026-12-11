@@ -91,6 +91,38 @@ export class KarakeepApi {
     }
   }
 
+  async updateBookmark(
+    bookmarkId: string,
+    fields: { title?: string },
+  ): Promise<void> {
+    const res = await this.client.PATCH("/bookmarks/{bookmarkId}", {
+      params: { path: { bookmarkId } },
+      body: fields,
+    });
+    if (!res.data) {
+      throw new Error(
+        `Failed to update the bookmark ${bookmarkId}: ${JSON.stringify(res.error)}`,
+      );
+    }
+  }
+
+  async attachAsset(
+    bookmarkId: string,
+    assetId: string,
+    assetType: "bannerImage",
+  ): Promise<void> {
+    const res = await this.client.POST("/bookmarks/{bookmarkId}/assets", {
+      params: { path: { bookmarkId } },
+      // The server maps "bannerImage" to its LINK_BANNER_IMAGE asset type.
+      body: { id: assetId, assetType },
+    });
+    if (!res.data) {
+      throw new Error(
+        `Failed to attach the asset ${assetId} to the bookmark ${bookmarkId}: ${JSON.stringify(res.error)}`,
+      );
+    }
+  }
+
   /**
    * Uploads a file as a karakeep asset and returns its asset id (and size).
    * Attach it to a bookmark by completing the task with the returned id.

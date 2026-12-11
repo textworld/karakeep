@@ -29,6 +29,16 @@ interface AgentDeps {
   videoMaxSizeBytes: number;
 }
 
+/** The pieces of TikHub's fetch_one_video response the agent uses. */
+interface AwemeDetail {
+  desc?: string;
+  video?: {
+    duration?: number;
+    cover?: { url_list?: string[] };
+    origin_cover?: { url_list?: string[] };
+  };
+}
+
 export async function processTask(
   task: VideoTask,
   deps: AgentDeps,
@@ -42,10 +52,7 @@ export async function processTask(
   log(`Resolved the aweme id ${awemeId}`);
 
   const detail = await deps.tikhub.get<{
-    aweme_detail?: {
-      desc?: string;
-      video?: { duration?: number };
-    };
+    aweme_detail?: AwemeDetail;
   }>("/api/v1/douyin/web/fetch_one_video", { aweme_id: awemeId });
   const awemeDetail = detail?.aweme_detail;
   if (!awemeDetail) {
@@ -75,6 +82,17 @@ export async function processTask(
       "video/mp4",
     );
     log(`Uploaded the video as the asset ${assetId} (${size} bytes)`);
+
+    // The browserless crawl only gets Douyin's anti-bot page, so the real
+    // title and cover come from TikHub's metadata instead. A failure here
+    // shouldn't lose the video.
+    try {
+      await updateBookmarkMetadata(deps, task, awemeDetail, log);
+    } catch (error) {
+      log(
+        `Failed to update the bookmark's title or cover: ${error instanceof Error ? error.message : error}`,
+      );
+    }
 
     let transcript: Awaited<ReturnType<typeof transcribeFile>> | undefined;
     if (deps.asrConfig) {
@@ -122,6 +140,72 @@ export async function processTask(
   } finally {
     await fs.promises.rm(tmpPath, { force: true });
   }
+}
+
+/**
+ * Updates the bookmark's title and banner image from TikHub's metadata
+ * (the bookmark's own crawl only got Douyin's anti-bot page). Covers are
+ * uploaded as assets and attached with the "bannerImage" type.
+ */
+async function updateBookmarkMetadata(
+  deps: AgentDeps,
+  task: VideoTask,
+  awemeDetail: AwemeDetail | undefined,
+  log: (message: string) => void,
+): Promise<void> {
+  const desc = awemeDetail?.desc?.trim();
+  if (desc) {
+    await deps.karakeep.updateBookmark(task.bookmarkId, {
+      title: desc.slice(0, 1000),
+    });
+    log("Updated the bookmark's title from TikHub metadata");
+  }
+
+  const coverUrl =
+    awemeDetail?.video?.cover?.url_list?.[0] ??
+    awemeDetail?.video?.origin_cover?.url_list?.[0];
+  if (!coverUrl) {
+    return;
+  }
+  const coverPath = await downloadFile(
+    coverUrl,
+    task.id,
+    "https://www.douyin.com/",
+  );
+  try {
+    const { assetId } = await deps.karakeep.uploadAsset(
+      coverPath,
+      `${task.id}-cover.jpeg`,
+      "image/jpeg",
+    );
+    await deps.karakeep.attachAsset(task.bookmarkId, assetId, "bannerImage");
+    log(`Attached the cover as the banner asset ${assetId}`);
+  } finally {
+    await fs.promises.rm(coverPath, { force: true });
+  }
+}
+
+/** Generic single-file download with Douyin's browser headers. */
+async function downloadFile(
+  url: string,
+  name: string,
+  referer: string,
+): Promise<string> {
+  const response = await fetch(url, {
+    headers: { "User-Agent": DOUYIN_USER_AGENT, Referer: referer },
+  });
+  if (!response.ok || !response.body) {
+    throw new Error(
+      `The download of ${name} responded with ${response.status}`,
+    );
+  }
+  const ext = path.extname(new URL(response.url).pathname) || ".bin";
+  const tmpPath = path.join(os.tmpdir(), `karakeep-agent-${name}${ext}`);
+  await fs.promises.writeFile(
+    tmpPath,
+    Buffer.from(await response.arrayBuffer()),
+  );
+  return tmpPath;
 }
 
 /** Downloads the video into the tmp folder, streaming it to disk. */
