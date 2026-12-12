@@ -27,6 +27,11 @@ export const configSchema = z.object({
   QWEN_ASR_PYTHON: z.string().optional(),
   QWEN_ASR_MODEL_DIR: z.string().optional(),
   QWEN_ASR_DEVICE: z.string().optional(),
+  // Wav chunk length in seconds (KV-cache friendly for shared GPUs).
+  QWEN_ASR_CHUNK_SEC: z.coerce.number().int().positive().default(120),
+  // --max-new-tokens for the CLI. The CLI's own default of 512 truncates the
+  // transcript of every chunk.
+  QWEN_ASR_MAX_NEW_TOKENS: z.coerce.number().int().positive().default(4096),
 
   // Where the agent keeps its cursor file and temporary downloads.
   DATA_DIR: z.string().default("~/.local/share/karakeep-video-agent"),

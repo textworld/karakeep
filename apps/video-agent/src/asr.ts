@@ -37,6 +37,13 @@ export interface QwenAsrConfig {
   modelDir?: string;
   device?: string;
   language?: string;
+  /** Wav chunk length in seconds. Smaller chunks keep the model's KV cache
+   * small on shared GPUs. Defaults to QWEN_CHUNK_SEC. */
+  chunkSec?: number;
+  /** --max-new-tokens passed to the CLI. transcribe.py's default of 512
+   * truncates the transcript of every chunk; 4096 comfortably holds the
+   * speech of one chunk. Defaults to QWEN_MAX_NEW_TOKENS. */
+  maxNewTokens?: number;
 }
 
 export type AsrConfig = OpenAiAsrConfig | QwenAsrConfig;
@@ -133,17 +140,31 @@ export async function transcribeFile(
 /**
  * Transcribes with the local Qwen3-ASR CLI (transcribe.py). It accepts video
  * files directly (mp4/webm/mkv/...), writes <stem>.json into outDir with
- * { language, text, duration_sec } and returns it as a Transcript. No word
- * level timestamps, so segments stay empty.
+ * { language, text, duration_sec } and returns it as a Transcript. The CLI
+ * doesn't emit word timestamps, so segments are synthesized from the chunk
+ * boundaries instead.
  *
- * The CLI feeds up to 1200s of audio to the model in one chunk, which OOMs
- * on a 12GB GPU shared with the desktop for long media, and libsndfile can't
- * read mp4/webm at all. Media is therefore always converted to 16kHz mono
- * wav segments of QWEN_CHUNK_SEC with ffmpeg, and all segments are
- * transcribed in one CLI run (the model loads only once).
+ * Media is always converted to 16kHz mono wav chunks of QWEN_CHUNK_SEC with
+ * ffmpeg, and all chunks are transcribed in one CLI run (the model loads
+ * only once). The chunking keeps the model's KV cache bounded (the library
+ * would otherwise feed up to 1200s of audio in a single inference, which
+ * OOMs on a 12GB GPU shared with the desktop) and libsndfile can't read
+ * mp4/webm at all. Chunks whose result is missing are retried once in a
+ * follow-up CLI run; if any chunk still has no result the whole
+ * transcription fails rather than reporting an incomplete transcript.
  */
-const QWEN_CHUNK_SEC = 300;
-const QWEN_TIMEOUT_MS = 20 * 60_000;
+const QWEN_CHUNK_SEC = 120;
+const QWEN_MAX_NEW_TOKENS = 4096;
+const QWEN_RETRIES_PER_CHUNK = 1;
+/** Base CLI timeout (model loading etc.) plus 2s of compute per audio second
+ * (RTF 2.0 covers slow GPUs and CPU devices). */
+const QWEN_BASE_TIMEOUT_MS = 5 * 60_000;
+
+interface QwenChunkResult {
+  text: string;
+  language?: string;
+  durationSecs?: number;
+}
 
 async function transcribeWithQwen(
   filePath: string,
@@ -151,15 +172,19 @@ async function transcribeWithQwen(
 ): Promise<Transcript> {
   const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "qwen-asr-"));
   try {
+    const chunkSec = config.chunkSec ?? QWEN_CHUNK_SEC;
     const durationSecs = await mediaDurationSec(filePath);
-    const chunks = await convertToWavChunks(filePath, outDir);
-    const results = await runQwenCli(chunks, outDir, config);
+    const chunks = await convertToWavChunks(filePath, outDir, chunkSec);
+    const results = await runQwenCli(chunks, outDir, config, chunkSec);
     return {
       provider: `qwen3-asr${config.modelDir ? ` (${path.basename(config.modelDir)})` : ""}`,
       language:
         results.find((r) => r.language)?.language ?? config.language ?? null,
-      text: results.map((r) => r.text).join("\n"),
-      segments: [],
+      text: results
+        .map((r) => r.text.trim())
+        .filter(Boolean)
+        .join("\n"),
+      segments: buildChunkSegments(results, chunkSec, durationSecs),
       durationSecs:
         results.reduce((sum, r) => sum + (r.durationSecs ?? 0), 0) ||
         durationSecs,
@@ -169,12 +194,44 @@ async function transcribeWithQwen(
   }
 }
 
-/** Runs the CLI once over all files and reads back a result json per file. */
+/**
+ * Coarse per-chunk timestamps: chunk i starts where the previous chunk ended
+ * (based on the chunks' actual durations). Silent chunks produce no segment.
+ */
+export function buildChunkSegments(
+  results: QwenChunkResult[],
+  chunkSec: number,
+  totalDurationSecs: number | null,
+): { start: number; end: number; text: string }[] {
+  const segments: { start: number; end: number; text: string }[] = [];
+  let offset = 0;
+  for (const [i, result] of results.entries()) {
+    const duration =
+      result.durationSecs ??
+      (i === results.length - 1 && totalDurationSecs != null
+        ? totalDurationSecs - offset
+        : chunkSec);
+    if (result.text.trim().length > 0) {
+      segments.push({
+        start: Math.round(offset * 100) / 100,
+        end: Math.round((offset + duration) * 100) / 100,
+        text: result.text.trim(),
+      });
+    }
+    offset += duration;
+  }
+  return segments;
+}
+
+/** Runs the CLI once over all files, retrying chunks that produced no result
+ * json once, and reads back a result per file. Empty text (no speech in the
+ * chunk, e.g. music) is a valid result. */
 async function runQwenCli(
   files: string[],
   outDir: string,
   config: QwenAsrConfig,
-): Promise<{ text: string; language?: string; durationSecs?: number }[]> {
+  chunkSec: number,
+): Promise<QwenChunkResult[]> {
   const script = config.scriptPath.toLowerCase().endsWith(".py")
     ? config.scriptPath
     : path.join(config.scriptPath, "transcribe.py");
@@ -182,6 +239,90 @@ async function runQwenCli(
     config.pythonPath ??
     path.join(path.dirname(script), ".venv", "Scripts", "python.exe");
 
+  let pending = [...files];
+  let stderr = "";
+  for (let attempt = 0; attempt <= QWEN_RETRIES_PER_CHUNK; attempt++) {
+    if (attempt > 0 && pending.length > 0) {
+      console.error(
+        `[qwen-asr] Retrying ${pending.length} chunk(s) that produced no result`,
+      );
+    }
+    if (pending.length === 0) {
+      break;
+    }
+    stderr = await runQwenOnce(
+      pending,
+      outDir,
+      config,
+      script,
+      python,
+      chunkSec,
+    );
+    pending = await pendingChunkFiles(pending, outDir);
+  }
+  if (pending.length > 0) {
+    throw new AsrError(
+      `The Qwen3-ASR CLI failed for ${pending.length} of ${files.length} chunk(s) (including a retry): ${stderr.slice(-500) || "no CLI error output"}`,
+    );
+  }
+
+  return Promise.all(
+    files.map(async (file) => {
+      let body: { language?: string; text?: string; duration_sec?: number };
+      try {
+        body = JSON.parse(
+          await fs.promises.readFile(chunkJsonPath(file, outDir), "utf8"),
+        );
+      } catch {
+        // Unreachable unless the json disappeared between the checks above.
+        throw new AsrError(
+          `The Qwen3-ASR CLI didn't produce a result json for ${path.basename(file)}`,
+        );
+      }
+      return {
+        text: body.text ?? "",
+        language: body.language,
+        durationSecs:
+          typeof body.duration_sec === "number" && body.duration_sec > 0
+            ? body.duration_sec
+            : undefined,
+      };
+    }),
+  );
+}
+
+function chunkJsonPath(file: string, outDir: string): string {
+  return path.join(outDir, `${path.basename(file, path.extname(file))}.json`);
+}
+
+/** The files that produced no result json yet (transcribe.py skips failures
+ * but still exits 0, so the missing jsons are what needs a retry). */
+export async function pendingChunkFiles(
+  files: string[],
+  outDir: string,
+): Promise<string[]> {
+  const missing: string[] = [];
+  for (const file of files) {
+    try {
+      await fs.promises.access(chunkJsonPath(file, outDir));
+    } catch {
+      missing.push(file);
+    }
+  }
+  return missing;
+}
+
+/** Runs the CLI once over the given files. transcribe.py exits 0 even when
+ * individual files fail (it prints per-file failures to stderr and skips
+ * them), so missing result jsons are detected by the caller. */
+async function runQwenOnce(
+  files: string[],
+  outDir: string,
+  config: QwenAsrConfig,
+  script: string,
+  python: string,
+  chunkSec: number,
+): Promise<string> {
   const args = [
     script,
     ...files,
@@ -189,23 +330,25 @@ async function runQwenCli(
     "--out-dir",
     outDir,
     "--quiet",
+    "--max-new-tokens",
+    String(config.maxNewTokens ?? QWEN_MAX_NEW_TOKENS),
     ...(config.modelDir ? ["--model", config.modelDir] : []),
     ...(config.device ? ["--device", config.device] : []),
     ...(config.language ? ["--language", config.language] : []),
   ];
-  let stderr = "";
   try {
-    ({ stderr } = await execFileAsync(python, args, {
-      timeout: QWEN_TIMEOUT_MS,
+    const { stderr } = await execFileAsync(python, args, {
+      timeout: QWEN_BASE_TIMEOUT_MS + 2 * files.length * chunkSec * 1000,
       maxBuffer: 16 * 1024 * 1024,
       windowsHide: true,
       env: {
         ...process.env,
         PYTORCH_CUDA_ALLOC_CONF: "expandable_segments:True",
       },
-    }));
+    });
+    return stderr;
   } catch (error) {
-    stderr =
+    const stderr =
       error instanceof Error && "stderr" in error
         ? String((error as { stderr?: string }).stderr ?? "")
         : "";
@@ -213,38 +356,6 @@ async function runQwenCli(
       `The Qwen3-ASR CLI exited with an error: ${stderr.slice(-500) || error}`,
     );
   }
-
-  const results: { text: string; language?: string; durationSecs?: number }[] =
-    [];
-  for (const file of files) {
-    const jsonPath = path.join(
-      outDir,
-      `${path.basename(file, path.extname(file))}.json`,
-    );
-    let body: { language?: string; text?: string; duration_sec?: number };
-    try {
-      body = JSON.parse(await fs.promises.readFile(jsonPath, "utf8"));
-    } catch {
-      // The CLI prints per-file failures to stderr but still exits 0.
-      throw new AsrError(
-        `The Qwen3-ASR CLI didn't produce a result json for ${path.basename(file)}: ${stderr.slice(-500) || "no CLI error output"}`,
-      );
-    }
-    if (typeof body.text !== "string" || body.text.trim().length === 0) {
-      throw new AsrError(
-        `The Qwen3-ASR CLI returned no transcript text for ${path.basename(file)}: ${stderr.slice(-500) || "no CLI error output"}`,
-      );
-    }
-    results.push({
-      text: body.text,
-      language: body.language,
-      durationSecs:
-        typeof body.duration_sec === "number" && body.duration_sec > 0
-          ? body.duration_sec
-          : undefined,
-    });
-  }
-  return results;
 }
 
 /** Media duration in seconds via ffprobe, or null when it can't be probed. */
@@ -270,11 +381,12 @@ async function mediaDurationSec(filePath: string): Promise<number | null> {
   }
 }
 
-/** Converts media into QWEN_CHUNK_SEC 16kHz mono wav segments (libsndfile
- * can't read mp4/webm, and the model OOMs on long single chunks). */
+/** Converts media into chunkSec-long 16kHz mono wav segments (libsndfile
+ * can't read mp4/webm, and long single chunks OOM the model). */
 async function convertToWavChunks(
   filePath: string,
   outDir: string,
+  chunkSec: number,
 ): Promise<string[]> {
   await execFileAsync(
     "ffmpeg",
@@ -292,7 +404,7 @@ async function convertToWavChunks(
       "-f",
       "segment",
       "-segment_time",
-      String(QWEN_CHUNK_SEC),
+      String(chunkSec),
       "-segment_start_number",
       "1",
       path.join(outDir, "chunk_%03d.wav"),

@@ -63,6 +63,12 @@ pnpm --filter @karakeep/video-agent run
 | `OPENAI_BASE_URL` | no | `https://api.openai.com/v1` | Any OpenAI-compatible server. |
 | `ASR_MODEL` | no | `whisper-1` | The transcription model. |
 | `ASR_LANGUAGE` | no | — | Hint the transcription language, e.g. `zh`. |
+| `QWEN_ASR_SCRIPT` | no | — | Path to the local Qwen3-ASR checkout (or its `transcribe.py`); takes precedence over the OpenAI endpoint. |
+| `QWEN_ASR_PYTHON` | no | `<script>/.venv/Scripts/python.exe` | The venv's python for the Qwen CLI. |
+| `QWEN_ASR_MODEL_DIR` | no | — | Model directory for the Qwen CLI. |
+| `QWEN_ASR_DEVICE` | no | — | Device for the Qwen CLI, e.g. `cuda:0`. |
+| `QWEN_ASR_CHUNK_SEC` | no | `120` | Wav chunk length in seconds; smaller chunks keep the model's KV cache small on shared GPUs. |
+| `QWEN_ASR_MAX_NEW_TOKENS` | no | `4096` | `--max-new-tokens` for the Qwen CLI. The CLI's own default of 512 truncates the transcript of every chunk. |
 | `DATA_DIR` | no | `~/.local/share/karakeep-video-agent` | Where the agent keeps its state. |
 | `VIDEO_MAX_SIZE_MB` | no | `0` (unlimited) | Refuse to download videos over this size. |
 

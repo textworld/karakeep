@@ -48,6 +48,8 @@ const asrConfig: AsrConfig | null = config.QWEN_ASR_SCRIPT
       modelDir: config.QWEN_ASR_MODEL_DIR,
       device: config.QWEN_ASR_DEVICE,
       language: config.ASR_LANGUAGE,
+      chunkSec: config.QWEN_ASR_CHUNK_SEC,
+      maxNewTokens: config.QWEN_ASR_MAX_NEW_TOKENS,
     }
   : config.OPENAI_API_KEY
     ? {
