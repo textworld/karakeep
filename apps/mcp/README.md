@@ -7,6 +7,7 @@ with Karakeep from other tools.
 
 **Bookmarks**
 - Searching bookmarks (`search-bookmarks`)
+- Checking whether a URL is already bookmarked (`check-url`)
 - Reading a bookmark (`get-bookmark`, `get-bookmark-content`)
 - Listing the lists that contain a bookmark (`get-bookmark-lists`)
 - Creating text and URL bookmarks (`create-bookmark`)
@@ -43,6 +44,22 @@ with Karakeep from other tools.
 - Reporting a problem or sending feedback to the server administrator (`submit-feedback`) — requires problem reports to be enabled on the server
 
 Currently, the MCP server only exposes tools (no resources).
+
+## Transports
+
+By default, the server speaks stdio. Set `KARAKEEP_MCP_HTTP_PORT` (and
+optionally `KARAKEEP_MCP_HTTP_HOST`, default `127.0.0.1`) to serve
+Streamable HTTP instead, e.g. for clients that connect over the network:
+
+```sh
+KARAKEEP_API_ADDR=https://<YOUR_SERVER_ADDR> \
+KARAKEEP_API_KEY=<YOUR_TOKEN> \
+KARAKEEP_MCP_HTTP_PORT=8100 \
+npx @karakeep/mcp
+```
+
+The HTTP endpoint is served at `http://<host>:<port>/mcp` and handles both
+2025-era and modern MCP clients in stateless mode.
 
 ## Usage with Claude Desktop
 

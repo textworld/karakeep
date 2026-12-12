@@ -173,6 +173,37 @@ registerTool(
 );
 
 registerTool(
+  "check-url",
+  {
+    description: `Check whether a URL is already bookmarked. Useful before creating a bookmark to avoid duplicates. URLs are compared after normalization (ignoring the hash fragment and trailing slashes).`,
+    inputSchema: z.object({
+      url: z.string().describe(`The URL to check.`),
+    }),
+    annotations: { readOnlyHint: true },
+  },
+  async ({ url }): Promise<CallToolResult> => {
+    const res = await karakeepClient.GET(`/bookmarks/check-url`, {
+      params: {
+        query: { url },
+      },
+    });
+    if (!res.data) {
+      return toMcpToolError(res.error);
+    }
+    return {
+      content: [
+        {
+          type: "text",
+          text: res.data.bookmarkId
+            ? `The URL is already bookmarked (id: ${res.data.bookmarkId}).`
+            : "The URL is not bookmarked yet.",
+        },
+      ],
+    };
+  },
+);
+
+registerTool(
   "create-bookmark",
   {
     description: `Create a link bookmark or a text bookmark`,
