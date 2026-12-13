@@ -72,11 +72,8 @@ export async function processTask(
   }
   const videoUrl = stripDouyinWatermark(watermarkedUrl);
 
-  const tmpPath = await downloadVideo(
-    videoUrl,
-    task.id,
-    deps.videoMaxSizeBytes,
-    log,
+  const tmpPath = await retryTransient(async () =>
+    downloadVideo(videoUrl, task.id, deps.videoMaxSizeBytes, log),
   );
   try {
     let assetId: string | undefined;
@@ -157,6 +154,28 @@ export async function processTask(
   } finally {
     await fs.promises.rm(tmpPath, { force: true });
   }
+}
+
+/** The CDN connections occasionally fail with transient network errors
+ * (ECONNRESET and friends); retry a couple of times before giving up. */
+const DOWNLOAD_ATTEMPTS = 3;
+const DOWNLOAD_RETRY_DELAY_MS = 10_000;
+
+async function retryTransient<T>(fn: () => Promise<T>): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 1; attempt <= DOWNLOAD_ATTEMPTS; attempt++) {
+    try {
+      return await fn();
+    } catch (error) {
+      lastError = error;
+      if (attempt < DOWNLOAD_ATTEMPTS) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, DOWNLOAD_RETRY_DELAY_MS),
+        );
+      }
+    }
+  }
+  throw lastError;
 }
 
 /**

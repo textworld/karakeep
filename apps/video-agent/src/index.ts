@@ -104,6 +104,19 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+/**
+ * "fetch failed" alone is useless: the interesting part (ECONNRESET,
+ * ETIMEDOUT, certificate errors...) hides in error.cause.
+ */
+function describeError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const cause =
+    error instanceof Error && error.cause instanceof Error
+      ? ` (cause: ${error.cause.message})`
+      : "";
+  return `${message}${cause}`;
+}
+
 async function workerLoop(): Promise<void> {
   log(
     `Worker loop started (polling every ${config.TASK_POLL_INTERVAL_SEC}s, agent id ${config.AGENT_ID})`,
@@ -113,7 +126,7 @@ async function workerLoop(): Promise<void> {
     try {
       task = await karakeep.claimTask(config.AGENT_ID);
     } catch (error) {
-      log(`Failed to claim a task: ${error}`);
+      log(`Failed to claim a task: ${describeError(error)}`);
       await sleep(config.TASK_POLL_INTERVAL_SEC * 1000);
       continue;
     }
@@ -125,7 +138,7 @@ async function workerLoop(): Promise<void> {
     try {
       await processTask(task, deps, log);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
+      const message = describeError(error);
       log(`Task ${task.id} failed: ${message}`);
       try {
         await karakeep.failTask(task.id, message.slice(0, 4000));
