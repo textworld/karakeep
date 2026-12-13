@@ -132,6 +132,9 @@ export const zBookmarkedLinkSchema = z.object({
   fullPageArchiveAssetId: z.string().nullish(),
   precrawledArchiveAssetId: z.string().nullish(),
   videoAssetId: z.string().nullish(),
+  // True when a completed video download task reported an OSS address for
+  // the video (no karakeep asset exists; play it through the OSS redirect).
+  hasOssVideo: z.boolean().nullish(),
   favicon: z.string().nullish(),
   htmlContent: z.string().nullish(),
   contentAssetId: z.string().nullish(),

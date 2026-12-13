@@ -52,7 +52,7 @@ export default function VideoTranscriptBox({
 
   if (
     bookmark.content.type !== BookmarkTypes.LINK ||
-    !bookmark.content.videoAssetId ||
+    (!bookmark.content.videoAssetId && !bookmark.content.hasOssVideo) ||
     isLoading ||
     !transcript ||
     transcript.text.trim().length === 0

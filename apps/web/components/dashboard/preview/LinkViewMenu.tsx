@@ -178,7 +178,7 @@ export default function LinkViewMenu({
       id: "video",
       icon: Video,
       label: t("common.video"),
-      available: !!link.videoAssetId,
+      available: !!link.videoAssetId || !!link.hasOssVideo,
     },
   ];
 
@@ -193,6 +193,7 @@ export default function LinkViewMenu({
           run: offlineCopies.archive,
         },
         !link.videoAssetId &&
+          !link.hasOssVideo &&
           clientConfig.crawler.videoDownloadOnDemand && {
             label: t("preview.saved_copies.no_video"),
             run: offlineCopies.video,

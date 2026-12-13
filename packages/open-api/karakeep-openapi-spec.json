@@ -291,6 +291,10 @@
                     "type": "string",
                     "nullable": true
                   },
+                  "hasOssVideo": {
+                    "type": "boolean",
+                    "nullable": true
+                  },
                   "favicon": {
                     "type": "string",
                     "nullable": true

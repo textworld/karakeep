@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+import type { QiniuConfig } from "./oss";
+
+export type { QiniuConfig } from "./oss";
+
 export const configSchema = z.object({
   // Karakeep API
   KARAKEEP_API_ADDR: z.string().url(),
@@ -33,12 +37,47 @@ export const configSchema = z.object({
   // transcript of every chunk.
   QWEN_ASR_MAX_NEW_TOKENS: z.coerce.number().int().positive().default(4096),
 
+  // Qiniu Cloud (七牛云) Kodo. When fully configured, videos are uploaded to
+  // the bucket and reported as an ossUrl instead of a karakeep asset.
+  QINIU_ACCESS_KEY: z.string().optional(),
+  QINIU_SECRET_KEY: z.string().optional(),
+  QINIU_BUCKET: z.string().optional(),
+  // z0 (华东浙江), z1, z2, na0, as0, cn-east-2.
+  QINIU_REGION: z.string().default("z0"),
+  // The bucket's bound (or 30-day test) domain, e.g. https://cdn.example.com.
+  QINIU_URL_BASE: z.string().optional(),
+
   // Where the agent keeps its cursor file and temporary downloads.
   DATA_DIR: z.string().default("~/.local/share/karakeep-video-agent"),
   VIDEO_MAX_SIZE_MB: z.coerce.number().default(0),
 });
 
 export type Config = z.infer<typeof configSchema>;
+
+/** The Qiniu config, or null when the credentials aren't configured. */
+export function qiniuConfig(config: Config): QiniuConfig | null {
+  const parts = [
+    config.QINIU_ACCESS_KEY,
+    config.QINIU_SECRET_KEY,
+    config.QINIU_BUCKET,
+    config.QINIU_URL_BASE,
+  ];
+  if (parts.every((part) => part === undefined)) {
+    return null;
+  }
+  if (parts.some((part) => !part)) {
+    throw new Error(
+      "Qiniu is partially configured: QINIU_ACCESS_KEY, QINIU_SECRET_KEY, QINIU_BUCKET and QINIU_URL_BASE are all required together (QINIU_REGION defaults to z0)",
+    );
+  }
+  return {
+    accessKey: config.QINIU_ACCESS_KEY!,
+    secretKey: config.QINIU_SECRET_KEY!,
+    bucket: config.QINIU_BUCKET!,
+    region: config.QINIU_REGION,
+    urlBase: config.QINIU_URL_BASE!,
+  };
+}
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = configSchema.safeParse(env);

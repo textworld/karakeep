@@ -16,9 +16,11 @@
 
 import { processTask } from "./agent";
 import type { AsrConfig } from "./asr";
-import { loadConfig } from "./config";
+import { qiniuConfig, loadConfig } from "./config";
+import type { QiniuConfig } from "./config";
 import { KarakeepApi } from "./karakeep";
 import { TikHubClient } from "./tikhub";
+import { QiniuOss } from "./oss";
 
 const config = loadConfig();
 const log = (message: string) => console.log(`[video-agent] ${message}`);
@@ -66,11 +68,28 @@ if (!asrConfig) {
   );
 }
 
+let qiniu: QiniuOss | null = null;
+try {
+  const qiniuCfg: QiniuConfig | null = qiniuConfig(config);
+  if (qiniuCfg) {
+    qiniu = new QiniuOss(qiniuCfg);
+    log(
+      `Videos will be uploaded to the Qiniu bucket ${qiniuCfg.bucket} (${qiniuCfg.region})`,
+    );
+  }
+} catch (error) {
+  console.error(
+    `[video-agent] ${error instanceof Error ? error.message : error}`,
+  );
+  process.exit(1);
+}
+
 const deps = {
   karakeep,
   tikhub,
   asrConfig,
   videoMaxSizeBytes: config.VIDEO_MAX_SIZE_MB * 1024 * 1024,
+  oss: qiniu,
 };
 
 let stopping = false;

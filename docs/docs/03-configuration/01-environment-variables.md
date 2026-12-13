@@ -215,6 +215,15 @@ Douyin videos are never downloaded by Karakeep itself. Instead, after a Douyin l
 | TIKHUB_TIMEOUT_SEC              | No       | 30                         | How long to wait for a TikHub API request to finish before timing out.                                                                                                                                  |
 | TIKHUB_QUESTION_ANSWERS_LIMIT   | No       | 5                          | How many answers to pull in when a Zhihu question is bookmarked. Set it to `0` to only store the question itself.                                                                                     |
 
+### Video OSS Configs
+
+Videos downloaded by the external video agents can live in a private [Qiniu Cloud (七牛云)](https://www.qiniu.com/) Kodo bucket: the agent reports the object's URL, and Karakeep serves it to the browser through a short-lived signed download URL (no karakeep asset is created). Without the credentials below, the recorded URL is served as-is, which only works for public buckets.
+
+| Name                            | Required | Default                    | Description                                                                                                                                                                                             |
+| ------------------------------- | -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| QINIU_ACCESS_KEY                | No       | Not set                    | The Qiniu access key, used together with `QINIU_SECRET_KEY` to sign the download URLs of the videos stored in the private bucket.                                                                   |
+| QINIU_SECRET_KEY                | No       | Not set                    | The Qiniu secret key.                                                                                                                                                                                   |
+
 ## OCR Configs
 
 Karakeep uses [tesseract.js](https://github.com/naptha/tesseract.js) to extract text from images by default. Alternatively, you can use an LLM-based OCR by enabling the `OCR_USE_LLM` flag. LLM-based OCR uses the configured inference model (OpenAI or Ollama) to extract text from images, which can provide better results for complex images but requires a configured inference provider.

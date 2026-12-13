@@ -21,12 +21,15 @@ import {
 import { AsrError, transcribeFile } from "./asr";
 import type { AsrConfig } from "./asr";
 import { KarakeepApi } from "./karakeep";
+import type { QiniuOss } from "./oss";
 
 interface AgentDeps {
   karakeep: KarakeepApi;
   tikhub: TikHubClient;
   asrConfig: AsrConfig | null;
   videoMaxSizeBytes: number;
+  /** When set, videos go to the bucket and are reported as an ossUrl. */
+  oss: QiniuOss | null;
 }
 
 /** The pieces of TikHub's fetch_one_video response the agent uses. */
@@ -76,12 +79,25 @@ export async function processTask(
     log,
   );
   try {
-    const { assetId, size } = await deps.karakeep.uploadAsset(
-      tmpPath,
-      `${awemeId}.mp4`,
-      "video/mp4",
-    );
-    log(`Uploaded the video as the asset ${assetId} (${size} bytes)`);
+    let assetId: string | undefined;
+    let ossUrl: string | undefined;
+    let size: number;
+    if (deps.oss) {
+      const key = `videos/${awemeId}.mp4`;
+      const stat = await fs.promises.stat(tmpPath);
+      ossUrl = await deps.oss.upload(tmpPath, key);
+      size = stat.size;
+      log(`Uploaded the video to Qiniu as ${ossUrl} (${size} bytes)`);
+    } else {
+      const uploaded = await deps.karakeep.uploadAsset(
+        tmpPath,
+        `${awemeId}.mp4`,
+        "video/mp4",
+      );
+      assetId = uploaded.assetId;
+      size = uploaded.size;
+      log(`Uploaded the video as the asset ${assetId} (${size} bytes)`);
+    }
 
     // The browserless crawl only gets Douyin's anti-bot page, so the real
     // title and cover come from TikHub's metadata instead. A failure here
@@ -115,6 +131,7 @@ export async function processTask(
     const durationMs = awemeDetail.video?.duration;
     await deps.karakeep.completeTask(task.id, {
       assetId,
+      ossUrl,
       sizeBytes: size,
       durationSecs:
         Math.round(

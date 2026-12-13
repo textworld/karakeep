@@ -82,13 +82,24 @@ function ScreenshotSection({ link }: { link: ZBookmarkedLink }) {
   );
 }
 
-function VideoSection({ link }: { link: ZBookmarkedLink }) {
+function VideoSection({
+  link,
+  bookmark,
+}: {
+  link: ZBookmarkedLink;
+  bookmark: ZBookmark;
+}) {
+  // Asset videos stream from the karakeep asset store; agent-uploaded OSS
+  // videos are streamed through a short-lived signed URL served by the API.
+  const src = link.videoAssetId
+    ? `/api/assets/${link.videoAssetId}`
+    : `/api/v1/videos/oss-redirect/${bookmark.id}`;
   return (
     <div className="relative h-full w-full overflow-hidden">
       <div className="absolute inset-0 h-full w-full">
         {/* eslint-disable-next-line jsx-a11y/media-has-caption -- captions not (yet) available */}
         <video className="m-auto max-h-full max-w-full" controls>
-          <source src={`/api/assets/${link.videoAssetId}`} />
+          <source src={src} />
           Not supported by your browser
         </video>
       </div>
@@ -215,7 +226,7 @@ export default function LinkContentSection({
   } else if (section === "archive") {
     content = <FullPageArchiveSection link={bookmark.content} />;
   } else if (section === "video") {
-    content = <VideoSection link={bookmark.content} />;
+    content = <VideoSection link={bookmark.content} bookmark={bookmark} />;
   } else if (section === "pdf") {
     content = <PDFSection link={bookmark.content} />;
   } else if (section === "screenshot") {

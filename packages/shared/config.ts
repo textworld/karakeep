@@ -233,6 +233,12 @@ const allEnv = z.object({
   ASSET_STORE_S3_SECRET_ACCESS_KEY: z.string().optional(),
   ASSET_STORE_S3_FORCE_PATH_STYLE: stringBool("false"),
 
+  // Qiniu Cloud (七牛云) credentials used to sign the download URLs of the
+  // videos external agents store in a private Kodo bucket. Required for the
+  // OSS redirect to work against private buckets.
+  QINIU_ACCESS_KEY: z.string().optional(),
+  QINIU_SECRET_KEY: z.string().optional(),
+
   // Rate limiting configuration
   RATE_LIMITING_ENABLED: stringBool("false"),
   // Comma-separated IPs/CIDRs of reverse proxies whose X-Forwarded-For entries
@@ -590,6 +596,10 @@ const serverConfigSchema = allEnv.transform((val, ctx) => {
       baseUrl: val.TIKHUB_BASE_URL,
       timeoutSec: val.TIKHUB_TIMEOUT_SEC,
       questionAnswersLimit: val.TIKHUB_QUESTION_ANSWERS_LIMIT,
+    },
+    qiniu: {
+      accessKey: val.QINIU_ACCESS_KEY,
+      secretKey: val.QINIU_SECRET_KEY,
     },
     allowedInternalHostnames: val.CRAWLER_ALLOWED_INTERNAL_HOSTNAMES,
     assetPreprocessing: {

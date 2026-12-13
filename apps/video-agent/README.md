@@ -69,6 +69,11 @@ pnpm --filter @karakeep/video-agent run
 | `QWEN_ASR_DEVICE` | no | — | Device for the Qwen CLI, e.g. `cuda:0`. |
 | `QWEN_ASR_CHUNK_SEC` | no | `120` | Wav chunk length in seconds; smaller chunks keep the model's KV cache small on shared GPUs. |
 | `QWEN_ASR_MAX_NEW_TOKENS` | no | `4096` | `--max-new-tokens` for the Qwen CLI. The CLI's own default of 512 truncates the transcript of every chunk. |
+| `QINIU_ACCESS_KEY` | no | — | Qiniu Cloud (七牛云) access key. When the full Qiniu set is given, videos are uploaded to the bucket and reported as an `ossUrl` instead of a karakeep asset. |
+| `QINIU_SECRET_KEY` | no | — | Qiniu secret key. |
+| `QINIU_BUCKET` | no | — | The Kodo bucket's name (e.g. `karakeep-zwb`). |
+| `QINIU_REGION` | no | `z0` | The bucket's storage region: `z0` (华东浙江), `z1`, `z2`, `na0`, `as0` or `cn-east-2`. |
+| `QINIU_URL_BASE` | no | — | The bucket's bound (or 30-day test) domain, e.g. `https://cdn.example.com`; the reported `ossUrl` is built from it. |
 | `DATA_DIR` | no | `~/.local/share/karakeep-video-agent` | Where the agent keeps its state. |
 | `VIDEO_MAX_SIZE_MB` | no | `0` (unlimited) | Refuse to download videos over this size. |
 

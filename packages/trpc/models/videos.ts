@@ -6,7 +6,7 @@
 // transcript (文稿).
 
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { z } from "zod";
 
 import type { DB, KarakeepDBTransaction } from "@karakeep/db";
@@ -292,6 +292,32 @@ export class VideoTasks {
       .where(eq(videoDownloadTasks.id, input.taskId))
       .returning();
     return toVideoTask(row);
+  }
+
+  /**
+   * The OSS address of the latest completed video task of a bookmark, or
+   * null when the video lives in the karakeep asset store (or no task
+   * completed yet).
+   */
+  static async getOssUrlForBookmark(
+    db: Database,
+    input: { userId: string; bookmarkId: string },
+  ): Promise<string | null> {
+    const [row] = await db
+      .select({ ossUrl: videoDownloadTasks.ossUrl })
+      .from(videoDownloadTasks)
+      .where(
+        and(
+          eq(videoDownloadTasks.bookmarkId, input.bookmarkId),
+          eq(videoDownloadTasks.userId, input.userId),
+          eq(videoDownloadTasks.status, "completed"),
+          isNotNull(videoDownloadTasks.ossUrl),
+        ),
+      )
+      // The latest completed task wins; older ones were replaced.
+      .orderBy(desc(videoDownloadTasks.completedAt))
+      .limit(1);
+    return row?.ossUrl ?? null;
   }
 
   static async getTranscript(

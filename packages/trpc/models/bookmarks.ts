@@ -81,6 +81,7 @@ async function dummyDrizzleReturnType() {
       text: true,
       asset: true,
       assets: true,
+      videoTasks: true,
     },
   });
   if (!x) {
@@ -194,6 +195,9 @@ export class Bookmark extends BareBookmark {
         )?.id,
         videoAssetId: assets.find((a) => a.assetType == AssetTypes.LINK_VIDEO)
           ?.id,
+        hasOssVideo: bookmark.videoTasks.some(
+          (task) => task.status === "completed" && task.ossUrl !== null,
+        ),
         url: link.url,
         title: link.title,
         description: link.description,
@@ -278,6 +282,7 @@ export class Bookmark extends BareBookmark {
         text: true,
         asset: true,
         assets: true,
+        videoTasks: true,
       },
     });
 
@@ -330,6 +335,7 @@ export class Bookmark extends BareBookmark {
           },
         },
         assets: true,
+        videoTasks: true,
       },
     });
 

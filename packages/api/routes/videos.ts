@@ -11,11 +11,13 @@ import { HTTPException } from "hono/http-exception";
 import { z } from "zod";
 
 import { VideoTasks } from "@karakeep/trpc/models/videos";
+import { qiniuSignedDownloadUrl } from "@karakeep/trpc/lib/qiniu";
 import {
   zCreateVideoTaskSchema,
   zVideoTaskResultSchema,
   zVideoTaskStatusSchema,
 } from "@karakeep/shared/types/videos";
+import serverConfig from "@karakeep/shared/config";
 import type { Context } from "@karakeep/trpc";
 
 import { apiKeyScopeMiddleware } from "../middlewares/apiKeyScopes";
@@ -140,6 +142,35 @@ const app = new Hono<{
       return c.json({ task });
     },
   )
+  .get("/oss-redirect/:bookmarkId", async (c) => {
+    // Streams the video through a short-lived signed URL. No API-key scope:
+    // the web player (session cookie) uses this route.
+    const ossUrl = await VideoTasks.getOssUrlForBookmark(c.var.ctx.db, {
+      userId: c.var.ctx.user.id,
+      bookmarkId: c.req.param("bookmarkId"),
+    });
+    if (!ossUrl) {
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: "No OSS video for this bookmark",
+      });
+    }
+    if (!serverConfig.qiniu.accessKey || !serverConfig.qiniu.secretKey) {
+      // Without credentials the plain URL is the best we can do (public
+      // buckets work, private ones answer 401).
+      return c.redirect(ossUrl);
+    }
+    return c.redirect(
+      qiniuSignedDownloadUrl(
+        ossUrl,
+        serverConfig.qiniu.accessKey,
+        serverConfig.qiniu.secretKey,
+        // The player streams the file once; an hour is plenty and the
+        // redirect is regenerated on every visit.
+        3600,
+      ),
+    );
+  })
   .get("/tasks/:taskId", apiKeyScopeMiddleware("videos", "read"), async (c) => {
     const task = await VideoTasks.getTask(c.var.ctx.db, {
       userId: c.var.ctx.user.id,
