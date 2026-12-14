@@ -14,6 +14,7 @@ import {
   eq,
   inArray,
   isNotNull,
+  isNull,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
@@ -411,6 +412,46 @@ export class VideoTasks {
       ),
       recentFailed,
     };
+  }
+
+  /**
+   * The recent tasks of one agent (or the unclaimed pending ones), newest
+   * first.
+   */
+  static async getAgentTasks(
+    db: Database,
+    input: {
+      userId: string;
+      agentId: string | null;
+      status?: "pending" | "running" | "completed" | "failed";
+      limit: number;
+    },
+  ) {
+    const conditions = [
+      eq(videoDownloadTasks.userId, input.userId),
+      input.agentId === null
+        ? isNull(videoDownloadTasks.agentId)
+        : eq(videoDownloadTasks.agentId, input.agentId),
+    ];
+    if (input.status) {
+      conditions.push(eq(videoDownloadTasks.status, input.status));
+    }
+    return db
+      .select({
+        id: videoDownloadTasks.id,
+        bookmarkId: videoDownloadTasks.bookmarkId,
+        url: videoDownloadTasks.url,
+        status: videoDownloadTasks.status,
+        error: videoDownloadTasks.error,
+        ossUrl: videoDownloadTasks.ossUrl,
+        assetId: videoDownloadTasks.assetId,
+        createdAt: videoDownloadTasks.createdAt,
+        completedAt: videoDownloadTasks.completedAt,
+      })
+      .from(videoDownloadTasks)
+      .where(and(...conditions))
+      .orderBy(desc(videoDownloadTasks.createdAt))
+      .limit(input.limit);
   }
 
   static async getTranscript(

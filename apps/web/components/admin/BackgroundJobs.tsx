@@ -21,10 +21,16 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useTranslation } from "@/lib/i18n/client";
-import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   Activity,
   AlertTriangle,
+  ChevronRight,
   Clock,
   Database,
   Globe,
@@ -38,6 +44,7 @@ import {
   Video,
   Webhook,
 } from "lucide-react";
+import { useState } from "react";
 
 import { useTRPC } from "@karakeep/shared-react/trpc";
 
@@ -540,9 +547,132 @@ function useJobActions() {
   };
 }
 
+interface AgentTaskRowData {
+  id: string;
+  bookmarkId: string;
+  url: string;
+  status: string;
+  error: string | null;
+  ossUrl: string | null;
+  assetId: string | null;
+  createdAt: Date | string;
+  completedAt: Date | string | null;
+}
+
+function AgentTaskRow({ task }: { task: AgentTaskRowData }) {
+  const api = useTRPC();
+  const { t, i18n } = useTranslation();
+  const queryClient = useQueryClient();
+  const reset = useMutation(
+    api.videos.resetTask.mutationOptions({
+      onSuccess: () => {
+        toast({
+          description: t("admin.background_jobs.video_agents.task_reset"),
+        });
+        queryClient.invalidateQueries({
+          queryKey: api.videos.agentsOverview.queryOptions().queryKey,
+        });
+        queryClient.invalidateQueries({
+          queryKey: api.videos.agentTasks.queryKey(),
+        });
+      },
+      onError: (error) =>
+        toast({ description: error.message, variant: "destructive" }),
+    }),
+  );
+  const fmt = (date: Date | string | null) =>
+    date
+      ? new Intl.DateTimeFormat(i18n.language, {
+          dateStyle: "short",
+          timeStyle: "short",
+        }).format(new Date(date))
+      : "";
+
+  return (
+    <div className="rounded-md border p-2 text-sm">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <Badge
+            variant={
+              task.status === "failed"
+                ? "destructive"
+                : task.status === "completed"
+                  ? "secondary"
+                  : "outline"
+            }
+            className="shrink-0"
+          >
+            {task.status}
+          </Badge>
+          <a
+            href={`https://www.douyin.com/video/${task.url.split("/").pop()}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="truncate font-mono text-xs underline"
+          >
+            {task.url}
+          </a>
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          {task.status === "failed" && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={reset.isPending}
+              onClick={() => reset.mutate({ taskId: task.id })}
+            >
+              {t("admin.background_jobs.video_agents.retry")}
+            </Button>
+          )}
+          <span className="text-xs text-muted-foreground">
+            {fmt(task.completedAt ?? task.createdAt)}
+          </span>
+        </div>
+      </div>
+      {task.error && (
+        <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+          {task.error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function AgentTasksList({ agentId }: { agentId: string | null }) {
+  const api = useTRPC();
+  const { t } = useTranslation();
+  const { data, isLoading } = useQuery(
+    api.videos.agentTasks.queryOptions({ agentId, limit: 50 }),
+  );
+
+  if (isLoading) {
+    return <Skeleton className="h-16 w-full" />;
+  }
+  if (!data || data.length === 0) {
+    return (
+      <p className="text-xs text-muted-foreground">
+        {t("admin.background_jobs.video_agents.no_tasks")}
+      </p>
+    );
+  }
+  return (
+    <div className="space-y-2">
+      <h4 className="text-xs font-medium text-muted-foreground">
+        {t("admin.background_jobs.video_agents.tasks_title")}
+      </h4>
+      <div className="space-y-2">
+        {data.map((task) => (
+          <AgentTaskRow key={task.id} task={task} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function VideoAgentsCard() {
   const api = useTRPC();
   const { t, i18n } = useTranslation();
+  const [expandedAgent, setExpandedAgent] = useState<string | null>(null);
   const { data, isLoading } = useQuery(
     api.videos.agentsOverview.queryOptions(undefined, {
       refetchInterval: 10_000,
@@ -593,34 +723,60 @@ function VideoAgentsCard() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.agents.map((agent) => (
-                <TableRow key={agent.agentId ?? "unclaimed"}>
-                  <TableCell className="font-mono text-xs">
-                    {agent.agentId ??
-                      t("admin.background_jobs.video_agents.unclaimed")}
-                  </TableCell>
-                  <TableCell className="text-center">{agent.pending}</TableCell>
-                  <TableCell className="text-center">{agent.running}</TableCell>
-                  <TableCell className="text-center">
-                    {agent.completed}
-                  </TableCell>
-                  <TableCell className="text-center">
-                    {agent.failed > 0 ? (
-                      <Badge variant="destructive">{agent.failed}</Badge>
-                    ) : (
-                      agent.failed
+              {data.agents.map((agent) => {
+                const key = agent.agentId ?? "unclaimed";
+                const expanded = expandedAgent === key;
+                return (
+                  <>
+                    <TableRow
+                      key={key}
+                      className="cursor-pointer"
+                      onClick={() => setExpandedAgent(expanded ? null : key)}
+                    >
+                      <TableCell className="font-mono text-xs">
+                        <span className="flex items-center gap-1">
+                          <ChevronRight
+                            className={`size-3 transition-transform ${expanded ? "rotate-90" : ""}`}
+                          />
+                          {agent.agentId ??
+                            t("admin.background_jobs.video_agents.unclaimed")}
+                        </span>
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {agent.pending}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {agent.running}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {agent.completed}
+                      </TableCell>
+                      <TableCell className="text-center">
+                        {agent.failed > 0 ? (
+                          <Badge variant="destructive">{agent.failed}</Badge>
+                        ) : (
+                          agent.failed
+                        )}
+                      </TableCell>
+                      <TableCell className="text-sm">
+                        {agent.lastActivityAt
+                          ? new Intl.DateTimeFormat(i18n.language, {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            }).format(agent.lastActivityAt)
+                          : "-"}
+                      </TableCell>
+                    </TableRow>
+                    {expanded && (
+                      <TableRow key={`${key}-tasks`}>
+                        <TableCell colSpan={6} className="bg-muted/40 p-3">
+                          <AgentTasksList agentId={agent.agentId} />
+                        </TableCell>
+                      </TableRow>
                     )}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {agent.lastActivityAt
-                      ? new Intl.DateTimeFormat(i18n.language, {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                        }).format(agent.lastActivityAt)
-                      : "-"}
-                  </TableCell>
-                </TableRow>
-              ))}
+                  </>
+                );
+              })}
             </TableBody>
           </Table>
         </div>

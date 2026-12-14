@@ -1018,6 +1018,10 @@
         "failed": "Failed",
         "last_activity": "Last activity",
         "no_agents": "No agent activity yet",
+        "tasks_title": "Tasks (newest first, 50)",
+        "no_tasks": "No tasks for this agent yet",
+        "retry": "Retry",
+        "task_reset": "Task reset: an agent will pick it up shortly",
         "failed_tasks": "Recent failed tasks",
         "no_failed_tasks": "No failed tasks",
         "open_bookmark": "Open bookmark"
