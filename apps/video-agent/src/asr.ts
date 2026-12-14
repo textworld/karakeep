@@ -388,29 +388,37 @@ async function convertToWavChunks(
   outDir: string,
   chunkSec: number,
 ): Promise<string[]> {
-  await execFileAsync(
-    "ffmpeg",
-    [
-      "-hide_banner",
-      "-loglevel",
-      "error",
-      "-i",
-      filePath,
-      "-vn",
-      "-ac",
-      "1",
-      "-ar",
-      "16000",
-      "-f",
-      "segment",
-      "-segment_time",
-      String(chunkSec),
-      "-segment_start_number",
-      "1",
-      path.join(outDir, "chunk_%03d.wav"),
-    ],
-    { timeout: 10 * 60_000, windowsHide: true },
-  );
+  try {
+    await execFileAsync(
+      "ffmpeg",
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-i",
+        filePath,
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-f",
+        "segment",
+        "-segment_time",
+        String(chunkSec),
+        "-segment_start_number",
+        "1",
+        path.join(outDir, "chunk_%03d.wav"),
+      ],
+      { timeout: 10 * 60_000, windowsHide: true },
+    );
+  } catch (error) {
+    // Media without an audio stream (e.g. douyin image galleries) fails
+    // here; report it as an ASR failure so the task still completes.
+    throw new AsrError(
+      `ffmpeg failed to convert ${path.basename(filePath)}: ${error instanceof Error ? error.message : error}`,
+    );
+  }
   const entries = await fs.promises.readdir(outDir);
   const chunks = entries
     .filter((entry) => /^chunk_\d+\.wav$/.test(entry))
