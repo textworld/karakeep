@@ -229,6 +229,14 @@ MATCHER.setPattern(
                     hasHighlights: !minus,
                   },
                 };
+              case "transcript":
+                return {
+                  text: "",
+                  matcher: {
+                    type: "hasTranscript",
+                    hasTranscript: !minus,
+                  },
+                };
               default:
                 return {
                   text: (minus?.text ?? "") + qualifier.text + ident,

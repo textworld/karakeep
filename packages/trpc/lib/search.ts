@@ -30,6 +30,7 @@ import {
   rssFeedImportsTable,
   rssFeedsTable,
   tagsOnBookmarks,
+  transcripts,
 } from "@karakeep/db/schema";
 import { Matcher } from "@karakeep/shared/types/search";
 import { toAbsoluteDate } from "@karakeep/shared/utils/relativeDateUtils";
@@ -223,6 +224,16 @@ export async function getBookmarksConditionFromMatcher(
           .select({ id: highlights.bookmarkId })
           .from(highlights)
           .where(eq(highlights.userId, userId)),
+      );
+    }
+    case "hasTranscript": {
+      const comp = matcher.hasTranscript ? inArray : notInArray;
+      return comp(
+        bookmarks.id,
+        db
+          .select({ id: transcripts.bookmarkId })
+          .from(transcripts)
+          .where(eq(transcripts.userId, userId)),
       );
     }
     case "dateAfter": {

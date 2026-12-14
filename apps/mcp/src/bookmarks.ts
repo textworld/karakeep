@@ -11,6 +11,8 @@ export const searchBookmarksInputSchema = {
 You can search bookmarks using specific qualifiers. is:fav finds favorited bookmarks,
 is:archived searches archived bookmarks, is:tagged finds those with tags,
 is:inlist finds those in lists, and is:link, is:text, and is:media filter by bookmark type.
+has:transcript finds bookmarks whose video has a transcript (文稿) reported by a download agent
+(-has:transcript finds those without one).
 url:<value> searches for URL substrings, #<tag> searches for bookmarks with a specific tag,
 list:<name> searches for bookmarks in a specific list given its name (without the icon),
 after:<date> finds bookmarks created on or after a date (YYYY-MM-DD), and before:<date> finds bookmarks created on or before a date (YYYY-MM-DD).
@@ -22,6 +24,9 @@ is:fav after:2023-01-01 before:2023-12-31 #important
 
 ### Find archived bookmarks that are either in "reading" list or tagged "work"
 is:archived and (list:reading or #work)
+
+### Find videos with a transcript, together with the transcript text
+is:link has:transcript
 
 ### Combine text search with qualifiers
 machine learning is:fav`),
@@ -47,6 +52,13 @@ machine learning is:fav`),
       `Search strategy. 'fts' uses full-text search, 'semantic' uses embeddings, and 'hybrid' combines both. Semantic and hybrid modes only support relevance sorting. Defaults to 'fts'.`,
     )
     .default("fts"),
+  includeTranscripts: z
+    .boolean()
+    .optional()
+    .describe(
+      `Also fetch and include the video transcript (文稿) of every returned bookmark in the results. Defaults to true.`,
+    )
+    .default(true),
 };
 
 export type SearchBookmarksInput = z.infer<
@@ -59,6 +71,7 @@ export async function searchBookmarksHandler({
   nextCursor,
   sortOrder,
   searchMode,
+  includeTranscripts,
 }: SearchBookmarksInput): Promise<CallToolResult> {
   const res = await karakeepClient.GET("/bookmarks/search", {
     params: {
@@ -75,12 +88,41 @@ export async function searchBookmarksHandler({
   if (!res.data) {
     return toMcpToolError(res.error);
   }
+
+  const transcripts = new Map<string, string>();
+  if (includeTranscripts) {
+    await Promise.all(
+      res.data.bookmarks.map(async (bm) => {
+        const r = await karakeepClient.GET("/videos/transcripts/{bookmarkId}", {
+          params: { path: { bookmarkId: bm.id } },
+        });
+        const transcript = r.data?.transcript;
+        if (transcript && transcript.text.trim().length > 0) {
+          transcripts.set(
+            bm.id,
+            `Transcript${transcript.provider ? ` (${transcript.provider})` : ""}${
+              transcript.language ? ` [${transcript.language}]` : ""
+            }:
+${transcript.text}`,
+          );
+        }
+      }),
+    );
+  }
+
   return {
     content: [
       {
         type: "text",
         text: `
-${res.data.bookmarks.map((bm) => compactBookmark(bm)).join("\n\n")}
+${res.data.bookmarks
+  .map((bm) => {
+    const transcript = transcripts.get(bm.id);
+    return transcript
+      ? `${compactBookmark(bm)}\n\n${transcript}`
+      : compactBookmark(bm);
+  })
+  .join("\n\n")}
 
 Next cursor: ${res.data.nextCursor ? `'${res.data.nextCursor}'` : "no more pages"}
 `,

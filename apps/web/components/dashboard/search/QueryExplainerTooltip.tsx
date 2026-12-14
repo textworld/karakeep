@@ -234,6 +234,16 @@ function MatcherComp({ matcher }: { matcher: Matcher }) {
           <TableCell>{matcher.source}</TableCell>
         </TableRow>
       );
+    case "hasTranscript":
+      return (
+        <TableRow>
+          <TableCell colSpan={2} className="text-center">
+            {matcher.hasTranscript
+              ? t("search.has_transcript")
+              : t("search.has_no_transcript")}
+          </TableCell>
+        </TableRow>
+      );
     default: {
       const _exhaustiveCheck: never = matcher;
       return null;

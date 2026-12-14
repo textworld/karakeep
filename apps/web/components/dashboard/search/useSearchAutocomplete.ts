@@ -67,6 +67,12 @@ const QUALIFIER_DEFINITIONS = [
     appendSpace: true,
   },
   {
+    value: "has:transcript",
+    descriptionKey: "search.has_transcript",
+    negatedDescriptionKey: "search.has_no_transcript",
+    appendSpace: true,
+  },
+  {
     value: "is:link",
     appendSpace: true,
   },

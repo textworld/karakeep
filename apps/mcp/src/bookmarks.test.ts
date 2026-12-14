@@ -92,6 +92,7 @@ describe("search-bookmarks", () => {
       query: "async concurrency",
       limit: 10,
       searchMode: "semantic",
+      includeTranscripts: false,
     });
 
     expect(mockClient.GET).toHaveBeenCalledWith("/bookmarks/search", {

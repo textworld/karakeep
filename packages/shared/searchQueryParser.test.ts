@@ -159,6 +159,14 @@ describe("Search Query Parser", () => {
           hasHighlights: true,
         },
       });
+      expect(parseSearchQuery("has:transcript")).toEqual({
+        result: "full",
+        text: "",
+        matcher: {
+          type: "hasTranscript",
+          hasTranscript: true,
+        },
+      });
     });
 
     test("supports both negation forms", () => {

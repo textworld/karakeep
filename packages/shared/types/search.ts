@@ -98,6 +98,11 @@ const zHasHighlightsMatcher = z.object({
   hasHighlights: z.boolean(),
 });
 
+const zHasTranscriptMatcher = z.object({
+  type: z.literal("hasTranscript"),
+  hasTranscript: z.boolean(),
+});
+
 const zSourceMatcher = z.object({
   type: z.literal("source"),
   source: zBookmarkSourceSchema,
@@ -121,6 +126,7 @@ const zNonRecursiveMatcher = z.union([
   zBrokenLinksMatcher,
   zHasNotesMatcher,
   zHasHighlightsMatcher,
+  zHasTranscriptMatcher,
   zSourceMatcher,
 ]);
 
@@ -148,6 +154,7 @@ export const zMatcherSchema: z.ZodType<Matcher> = z.lazy(() => {
     zBrokenLinksMatcher,
     zHasNotesMatcher,
     zHasHighlightsMatcher,
+    zHasTranscriptMatcher,
     zSourceMatcher,
     z.object({
       type: z.literal("and"),

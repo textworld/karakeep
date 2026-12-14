@@ -13,6 +13,7 @@ import {
   rssFeedImportsTable,
   rssFeedsTable,
   tagsOnBookmarks,
+  transcripts,
   users,
 } from "@karakeep/db/schema";
 import { BookmarkTypes } from "@karakeep/shared/types/bookmarks";
@@ -110,6 +111,21 @@ beforeEach(async () => {
       createdAt: new Date("2024-01-07"),
       title: "another user's bookmark",
       note: "Another user's note",
+    },
+  ]);
+
+  await db.insert(transcripts).values([
+    {
+      userId: testUserId,
+      bookmarkId: "b2",
+      provider: "qwen",
+      text: "A transcript",
+    },
+    {
+      userId: "other-user",
+      bookmarkId: "b7",
+      provider: "qwen",
+      text: "Another user's transcript",
     },
   ]);
 
@@ -494,6 +510,24 @@ describe("getBookmarkIdsFromMatcher", () => {
     };
     const result = await getBookmarkIdsFromMatcher(mockCtx, matcher);
     expect(result.sort()).toEqual(["b1", "b2", "b4", "b5", "b6"]);
+  });
+
+  it("should handle hasTranscript matcher for the current user", async () => {
+    const matcher: Matcher = {
+      type: "hasTranscript",
+      hasTranscript: true,
+    };
+    const result = await getBookmarkIdsFromMatcher(mockCtx, matcher);
+    expect(result).toEqual(["b2"]);
+  });
+
+  it("should handle hasTranscript=false and ignore another user's transcripts", async () => {
+    const matcher: Matcher = {
+      type: "hasTranscript",
+      hasTranscript: false,
+    };
+    const result = await getBookmarkIdsFromMatcher(mockCtx, matcher);
+    expect(result.sort()).toEqual(["b1", "b3", "b4", "b5", "b6"]);
   });
 
   it("should handle url matcher", async () => {

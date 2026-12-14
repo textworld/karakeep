@@ -1348,6 +1348,8 @@
     "has_no_notes": "Has no notes",
     "has_highlights": "Has highlights",
     "has_no_highlights": "Has no highlights",
+    "has_transcript": "Has video transcript",
+    "has_no_transcript": "Has no video transcript",
     "is_in_any_list": "Is in any list",
     "is_not_in_any_list": "Is not in any list",
     "created_on_or_after": "Created on or after",
