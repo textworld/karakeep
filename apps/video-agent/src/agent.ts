@@ -20,6 +20,12 @@ import {
 } from "./douyin";
 import { AsrError, transcribeFile } from "./asr";
 import type { AsrConfig } from "./asr";
+import {
+  lookupAwemeCollectRecord,
+  getCollectS3Config,
+  s3PresignedGetUrl,
+} from "./douyindb";
+import type { DouyinCollectRecord } from "./douyindb";
 import { KarakeepApi } from "./karakeep";
 import type { QiniuOss } from "./oss";
 
@@ -30,6 +36,8 @@ interface AgentDeps {
   videoMaxSizeBytes: number;
   /** When set, videos go to the bucket and are reported as an ossUrl. */
   oss: QiniuOss | null;
+  /** The douyin_collect local database, when configured. */
+  collectDbPath: string | null;
 }
 
 /** The pieces of TikHub's fetch_one_video response the agent uses. */
@@ -54,6 +62,17 @@ export async function processTask(
   const awemeId = task.awemeId ?? (await resolveAwemeId(task.url));
   log(`Resolved the aweme id ${awemeId}`);
 
+  if (deps.collectDbPath) {
+    const record = lookupAwemeCollectRecord(deps.collectDbPath, awemeId);
+    if (record) {
+      await processCollectedTask(task, awemeId, record, deps, log);
+      return;
+    }
+    log(
+      `The aweme id ${awemeId} isn't in the douyin_collect database, falling back to TikHub`,
+    );
+  }
+
   const detail = await deps.tikhub.get<{
     aweme_detail?: AwemeDetail;
   }>("/api/v1/douyin/web/fetch_one_video", { aweme_id: awemeId });
@@ -76,25 +95,10 @@ export async function processTask(
     downloadVideo(videoUrl, task.id, deps.videoMaxSizeBytes, log),
   );
   try {
-    let assetId: string | undefined;
-    let ossUrl: string | undefined;
-    let size: number;
-    if (deps.oss) {
-      const key = `videos/${awemeId}.mp4`;
-      const stat = await fs.promises.stat(tmpPath);
-      ossUrl = await deps.oss.upload(tmpPath, key);
-      size = stat.size;
-      log(`Uploaded the video to Qiniu as ${ossUrl} (${size} bytes)`);
-    } else {
-      const uploaded = await deps.karakeep.uploadAsset(
-        tmpPath,
-        `${awemeId}.mp4`,
-        "video/mp4",
-      );
-      assetId = uploaded.assetId;
-      size = uploaded.size;
-      log(`Uploaded the video as the asset ${assetId} (${size} bytes)`);
-    }
+    const uploaded = await uploadVideo(deps, tmpPath, awemeId, log);
+    const assetId = uploaded.assetId;
+    const ossUrl = uploaded.ossUrl;
+    const size = uploaded.size;
 
     // The browserless crawl only gets Douyin's anti-bot page, so the real
     // title and cover come from TikHub's metadata instead. A failure here
@@ -176,6 +180,165 @@ async function retryTransient<T>(fn: () => Promise<T>): Promise<T> {
     }
   }
   throw lastError;
+}
+
+/**
+ * Uploads the downloaded video either to the Qiniu bucket (reported as an
+ * ossUrl) or as a karakeep asset.
+ */
+async function uploadVideo(
+  deps: AgentDeps,
+  tmpPath: string,
+  awemeId: string,
+  log: (message: string) => void,
+): Promise<{ assetId?: string; ossUrl?: string; size: number }> {
+  const stat = await fs.promises.stat(tmpPath);
+  if (deps.oss) {
+    const key = `videos/${awemeId}.mp4`;
+    const ossUrl = await deps.oss.upload(tmpPath, key);
+    log(`Uploaded the video to Qiniu as ${ossUrl} (${stat.size} bytes)`);
+    return { ossUrl, size: stat.size };
+  }
+  const uploaded = await deps.karakeep.uploadAsset(
+    tmpPath,
+    `${awemeId}.mp4`,
+    "video/mp4",
+  );
+  log(
+    `Uploaded the video as the asset ${uploaded.assetId} (${uploaded.size} bytes)`,
+  );
+  return { assetId: uploaded.assetId, size: uploaded.size };
+}
+
+/**
+ * Fast path: the aweme was already collected by douyin_collect, so the
+ * metadata, the transcript and the video file all come from the local
+ * database and its bucket — no TikHub call and no fresh ASR needed.
+ * The transcript may still be missing in the collection; the local ASR
+ * (if configured) fills it in from the video we already have.
+ */
+async function processCollectedTask(
+  task: VideoTask,
+  awemeId: string,
+  record: DouyinCollectRecord,
+  deps: AgentDeps,
+  log: (message: string) => void,
+): Promise<void> {
+  const title = record.description?.trim() || record.title?.trim() || "";
+  if (title) {
+    await deps.karakeep.updateBookmark(task.bookmarkId, {
+      title: title.slice(0, 1000),
+    });
+    log("Updated the bookmark's title from the douyin_collect database");
+  }
+
+  let tmpPath: string;
+  if (record.localPath) {
+    tmpPath = record.localPath;
+    log(`Reusing the local file ${tmpPath}`);
+  } else if (record.ossKey) {
+    tmpPath = await retryTransient(async () =>
+      downloadCollectVideo(deps, record.ossKey!, task.id, log),
+    );
+  } else {
+    throw new Error(
+      `The douyin_collect record of ${awemeId} has neither a local file nor an OSS object`,
+    );
+  }
+
+  try {
+    const uploaded = await uploadVideo(deps, tmpPath, awemeId, log);
+
+    let transcript: Awaited<ReturnType<typeof transcribeFile>> | undefined;
+    if (record.transcript) {
+      transcript = {
+        provider: `douyin_collect/${record.transcript.provider}`,
+        language: record.transcript.language,
+        text: record.transcript.text,
+        segments: [],
+        durationSecs: record.transcript.durationSecs,
+      };
+      log(
+        `Reused the transcript from the douyin_collect database (${transcript.text.length} chars)`,
+      );
+    } else if (deps.asrConfig) {
+      try {
+        transcript = await transcribeFile(tmpPath, deps.asrConfig);
+        log(
+          `Transcribed the video (${transcript.text.length} chars, ${transcript.segments.length} segments)`,
+        );
+      } catch (error) {
+        if (error instanceof AsrError) {
+          log(
+            `ASR failed, reporting the video without a transcript: ${error.message}`,
+          );
+        } else {
+          throw error;
+        }
+      }
+    }
+
+    await deps.karakeep.completeTask(task.id, {
+      assetId: uploaded.assetId,
+      ossUrl: uploaded.ossUrl,
+      sizeBytes: uploaded.size,
+      durationSecs:
+        transcript?.durationSecs ?? record.durationSecs ?? undefined,
+      transcript: transcript
+        ? {
+            provider: transcript.provider,
+            language: transcript.language ?? undefined,
+            text: transcript.text,
+            segments: transcript.segments,
+            durationSecs:
+              transcript.durationSecs != null
+                ? Math.round(transcript.durationSecs)
+                : undefined,
+          }
+        : undefined,
+    });
+    log(`Reported the task ${task.id} as completed`);
+  } finally {
+    // Only clean up files we downloaded ourselves; a kept douyin_collect
+    // local file belongs to that app.
+    if (tmpPath !== record.localPath) {
+      await fs.promises.rm(tmpPath, { force: true });
+    }
+  }
+}
+
+/**
+ * Downloads a video object from the douyin_collect bucket.
+ */
+async function downloadCollectVideo(
+  deps: AgentDeps,
+  ossKey: string,
+  taskId: string,
+  log: (message: string) => void,
+): Promise<string> {
+  if (!deps.collectDbPath) {
+    throw new Error("The douyin_collect database isn't configured");
+  }
+  const s3 = getCollectS3Config(deps.collectDbPath);
+  if (!s3) {
+    throw new Error(
+      "The douyin_collect database has no enabled S3 bucket to fetch the video from",
+    );
+  }
+  const url = s3PresignedGetUrl(s3, ossKey, 3600);
+  log(`Downloading the collected video ${ossKey}`);
+  const response = await fetch(url);
+  if (!response.ok || !response.body) {
+    throw new Error(
+      `The douyin_collect OSS object ${ossKey} responded with ${response.status}`,
+    );
+  }
+  const tmpPath = path.join(os.tmpdir(), `karakeep-collect-${taskId}.mp4`);
+  await fs.promises.writeFile(
+    tmpPath,
+    Buffer.from(await response.arrayBuffer()),
+  );
+  return tmpPath;
 }
 
 /**

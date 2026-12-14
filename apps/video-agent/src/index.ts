@@ -18,6 +18,7 @@ import { processTask } from "./agent";
 import type { AsrConfig } from "./asr";
 import { qiniuConfig, loadConfig } from "./config";
 import type { QiniuConfig } from "./config";
+import { getCollectS3Config } from "./douyindb";
 import { KarakeepApi } from "./karakeep";
 import { TikHubClient } from "./tikhub";
 import { QiniuOss } from "./oss";
@@ -84,12 +85,27 @@ try {
   process.exit(1);
 }
 
+if (config.DOUYIN_COLLECT_DB) {
+  try {
+    const s3 = getCollectS3Config(config.DOUYIN_COLLECT_DB);
+    log(
+      `douyin_collect database enabled${s3 ? ", S3 bucket available" : ", no S3 bucket"}`,
+    );
+  } catch (error) {
+    console.error(
+      `[video-agent] DOUYIN_COLLECT_DB: ${error instanceof Error ? error.message : error}`,
+    );
+    process.exit(1);
+  }
+}
+
 const deps = {
   karakeep,
   tikhub,
   asrConfig,
   videoMaxSizeBytes: config.VIDEO_MAX_SIZE_MB * 1024 * 1024,
   oss: qiniu,
+  collectDbPath: config.DOUYIN_COLLECT_DB ?? null,
 };
 
 let stopping = false;

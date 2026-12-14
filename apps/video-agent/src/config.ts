@@ -47,6 +47,11 @@ export const configSchema = z.object({
   // The bucket's bound (or 30-day test) domain, e.g. https://cdn.example.com.
   QINIU_URL_BASE: z.string().optional(),
 
+  // The douyin_collect local database. When set, an aweme already collected
+  // there is resolved from the local data (metadata, transcript, video
+  // file) instead of TikHub.
+  DOUYIN_COLLECT_DB: z.string().optional(),
+
   // Where the agent keeps its cursor file and temporary downloads.
   DATA_DIR: z.string().default("~/.local/share/karakeep-video-agent"),
   VIDEO_MAX_SIZE_MB: z.coerce.number().default(0),
