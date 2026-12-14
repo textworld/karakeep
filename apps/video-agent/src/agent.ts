@@ -128,6 +128,12 @@ export async function processTask(
         }
       }
     }
+    // Music-only videos come back with an empty text, which the server
+    // rejects; report them without a transcript instead.
+    if (transcript && transcript.text.trim().length === 0) {
+      log("The ASR returned no text (probably music only), dropping it");
+      transcript = undefined;
+    }
 
     const durationMs = awemeDetail.video?.duration;
     await deps.karakeep.completeTask(task.id, {
