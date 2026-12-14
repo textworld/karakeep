@@ -347,7 +347,9 @@ async function processCollectedTask(
       ossUrl: uploaded.ossUrl,
       sizeBytes: uploaded.size,
       durationSecs:
-        transcript?.durationSecs ?? record.durationSecs ?? undefined,
+        (transcript?.durationSecs != null
+          ? Math.round(transcript.durationSecs)
+          : record.durationSecs) ?? undefined,
       transcript: transcript
         ? {
             provider: transcript.provider,
