@@ -6,7 +6,16 @@
 // transcript (文稿).
 
 import { TRPCError } from "@trpc/server";
-import { and, asc, desc, eq, inArray, isNotNull } from "drizzle-orm";
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  inArray,
+  isNotNull,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 
 import type { DB, KarakeepDBTransaction } from "@karakeep/db";
@@ -318,6 +327,90 @@ export class VideoTasks {
       .orderBy(desc(videoDownloadTasks.completedAt))
       .limit(1);
     return row?.ossUrl ?? null;
+  }
+
+  /**
+   * The per-agent overview of the video download tasks: how many tasks each
+   * agent has in every status and when it was last active, plus the most
+   * recent failed tasks (with their errors) for quick triage.
+   */
+  static async getAgentOverview(db: Database, userId: string) {
+    const rows = await db
+      .select({
+        agentId: videoDownloadTasks.agentId,
+        status: videoDownloadTasks.status,
+        numTasks: count(),
+        lastActivity: sql<
+          number | null
+        >`max(coalesce(${videoDownloadTasks.completedAt}, ${videoDownloadTasks.claimedAt}, ${videoDownloadTasks.createdAt}))`,
+      })
+      .from(videoDownloadTasks)
+      .where(eq(videoDownloadTasks.userId, userId))
+      .groupBy(videoDownloadTasks.agentId, videoDownloadTasks.status);
+
+    const agents = new Map<
+      string,
+      {
+        agentId: string | null;
+        pending: number;
+        running: number;
+        completed: number;
+        failed: number;
+        lastActivityAt: Date | null;
+      }
+    >();
+    for (const row of rows) {
+      const key = row.agentId ?? "";
+      const agent = agents.get(key) ?? {
+        agentId: row.agentId,
+        pending: 0,
+        running: 0,
+        completed: 0,
+        failed: 0,
+        lastActivityAt: null as Date | null,
+      };
+      agent[row.status as "pending" | "running" | "completed" | "failed"] =
+        row.numTasks;
+      // The timestamps are stored as epoch seconds.
+      const activity =
+        typeof row.lastActivity === "number" && row.lastActivity > 0
+          ? new Date(row.lastActivity * 1000)
+          : null;
+      if (
+        activity &&
+        (!agent.lastActivityAt || activity > agent.lastActivityAt)
+      ) {
+        agent.lastActivityAt = activity;
+      }
+      agents.set(key, agent);
+    }
+
+    const recentFailed = await db
+      .select({
+        id: videoDownloadTasks.id,
+        bookmarkId: videoDownloadTasks.bookmarkId,
+        url: videoDownloadTasks.url,
+        error: videoDownloadTasks.error,
+        completedAt: videoDownloadTasks.completedAt,
+      })
+      .from(videoDownloadTasks)
+      .where(
+        and(
+          eq(videoDownloadTasks.userId, userId),
+          eq(videoDownloadTasks.status, "failed"),
+        ),
+      )
+      .orderBy(desc(videoDownloadTasks.completedAt))
+      .limit(20);
+
+    return {
+      agents: [...agents.values()].sort(
+        (a, b) =>
+          (b.lastActivityAt?.getTime() ?? 0) -
+          (a.lastActivityAt?.getTime() ?? 0),
+      ),
+      recentFailed,
+    };
   }
 
   static async getTranscript(

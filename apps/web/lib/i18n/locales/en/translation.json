@@ -1007,6 +1007,21 @@
         }
       },
       "background_jobs": "Background jobs",
+      "video_agents": {
+        "title": "Video download agents",
+        "description": "External agents executing the video download tasks",
+        "agent": "Agent",
+        "unclaimed": "unclaimed",
+        "pending": "Pending",
+        "running": "Running",
+        "completed": "Completed",
+        "failed": "Failed",
+        "last_activity": "Last activity",
+        "no_agents": "No agent activity yet",
+        "failed_tasks": "Recent failed tasks",
+        "no_failed_tasks": "No failed tasks",
+        "open_bookmark": "Open bookmark"
+      },
       "monitor_and_manage": "Monitor and manage background job queues and system processing tasks.",
       "active": "Active",
       "available_actions": "Available actions",

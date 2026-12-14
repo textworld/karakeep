@@ -12,6 +12,14 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "@/components/ui/sonner";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { useTranslation } from "@/lib/i18n/client";
 import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import {
@@ -532,6 +540,135 @@ function useJobActions() {
   };
 }
 
+function VideoAgentsCard() {
+  const api = useTRPC();
+  const { t, i18n } = useTranslation();
+  const { data, isLoading } = useQuery(
+    api.videos.agentsOverview.queryOptions(undefined, {
+      refetchInterval: 10_000,
+      placeholderData: keepPreviousData,
+    }),
+  );
+
+  return (
+    <AdminCard className="space-y-4">
+      <div className="space-y-1">
+        <h2 className="text-xl font-semibold tracking-tight">
+          {t("admin.background_jobs.video_agents.title")}
+        </h2>
+        <p className="text-sm text-muted-foreground">
+          {t("admin.background_jobs.video_agents.description")}
+        </p>
+      </div>
+
+      {isLoading ? (
+        <Skeleton className="h-24 w-full" />
+      ) : !data || data.agents.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {t("admin.background_jobs.video_agents.no_agents")}
+        </p>
+      ) : (
+        <div className="overflow-x-auto rounded-md border">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>
+                  {t("admin.background_jobs.video_agents.agent")}
+                </TableHead>
+                <TableHead className="text-center">
+                  {t("admin.background_jobs.video_agents.pending")}
+                </TableHead>
+                <TableHead className="text-center">
+                  {t("admin.background_jobs.video_agents.running")}
+                </TableHead>
+                <TableHead className="text-center">
+                  {t("admin.background_jobs.video_agents.completed")}
+                </TableHead>
+                <TableHead className="text-center">
+                  {t("admin.background_jobs.video_agents.failed")}
+                </TableHead>
+                <TableHead>
+                  {t("admin.background_jobs.video_agents.last_activity")}
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {data.agents.map((agent) => (
+                <TableRow key={agent.agentId ?? "unclaimed"}>
+                  <TableCell className="font-mono text-xs">
+                    {agent.agentId ??
+                      t("admin.background_jobs.video_agents.unclaimed")}
+                  </TableCell>
+                  <TableCell className="text-center">{agent.pending}</TableCell>
+                  <TableCell className="text-center">{agent.running}</TableCell>
+                  <TableCell className="text-center">
+                    {agent.completed}
+                  </TableCell>
+                  <TableCell className="text-center">
+                    {agent.failed > 0 ? (
+                      <Badge variant="destructive">{agent.failed}</Badge>
+                    ) : (
+                      agent.failed
+                    )}
+                  </TableCell>
+                  <TableCell className="text-sm">
+                    {agent.lastActivityAt
+                      ? new Intl.DateTimeFormat(i18n.language, {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        }).format(agent.lastActivityAt)
+                      : "-"}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+
+      {data && data.recentFailed.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">
+            {t("admin.background_jobs.video_agents.failed_tasks")}
+          </h3>
+          <div className="space-y-2">
+            {data.recentFailed.map((task) => (
+              <div
+                key={task.id}
+                className="rounded-md border border-red-200 bg-red-50/50 p-2 text-sm dark:border-red-900 dark:bg-red-950/20"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <a
+                    href={`https://www.douyin.com/video/${task.url.split("/").pop()}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="truncate font-mono text-xs underline"
+                  >
+                    {task.url}
+                  </a>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {task.completedAt
+                      ? new Intl.DateTimeFormat(i18n.language, {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        }).format(new Date(task.completedAt))
+                      : ""}
+                  </span>
+                </div>
+                {task.error && (
+                  <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                    {task.error}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </AdminCard>
+  );
+}
+
 export default function BackgroundJobs() {
   const api = useTRPC();
   const { t } = useTranslation();
@@ -658,6 +795,8 @@ export default function BackgroundJobs() {
           />
         ))}
       </div>
+
+      <VideoAgentsCard />
     </div>
   );
 }
