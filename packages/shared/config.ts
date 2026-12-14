@@ -239,6 +239,10 @@ const allEnv = z.object({
   QINIU_ACCESS_KEY: z.string().optional(),
   QINIU_SECRET_KEY: z.string().optional(),
 
+  // A running video download task older than this is considered abandoned:
+  // other agents may preempt it when they run out of pending tasks.
+  VIDEO_TASK_STALE_RUNNING_MIN: z.coerce.number().default(30),
+
   // Rate limiting configuration
   RATE_LIMITING_ENABLED: stringBool("false"),
   // Comma-separated IPs/CIDRs of reverse proxies whose X-Forwarded-For entries
@@ -600,6 +604,9 @@ const serverConfigSchema = allEnv.transform((val, ctx) => {
     qiniu: {
       accessKey: val.QINIU_ACCESS_KEY,
       secretKey: val.QINIU_SECRET_KEY,
+    },
+    videoTasks: {
+      staleRunningSecs: val.VIDEO_TASK_STALE_RUNNING_MIN * 60,
     },
     allowedInternalHostnames: val.CRAWLER_ALLOWED_INTERNAL_HOSTNAMES,
     assetPreprocessing: {

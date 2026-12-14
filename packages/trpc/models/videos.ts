@@ -15,11 +15,14 @@ import {
   inArray,
   isNotNull,
   isNull,
+  lt,
+  or,
   sql,
 } from "drizzle-orm";
 import { z } from "zod";
 
 import type { DB, KarakeepDBTransaction } from "@karakeep/db";
+import serverConfig from "@karakeep/shared/config";
 import {
   assets,
   AssetTypes,
@@ -117,8 +120,11 @@ export class VideoTasks {
   }
 
   /**
-   * Atomically claims the oldest pending task of the user. Returns null when
-   * there's nothing left to do.
+   * Atomically claims the oldest pending task of the user. When no pending
+   * task is left, tasks of other agents that have been stuck in "running"
+   * for longer than the stale threshold are preempted instead — an agent
+   * that claimed a task and died would otherwise block it forever. Returns
+   * null when there's nothing left to do.
    */
   static async claimNextTask(
     db: Database,
@@ -127,16 +133,31 @@ export class VideoTasks {
     // better-sqlite3 transactions are synchronous: keep the callback free of
     // any await.
     return await db.transaction((tx) => {
+      const staleBefore = new Date(
+        Date.now() - serverConfig.videoTasks.staleRunningSecs * 1000,
+      );
       const [candidate] = tx
         .select({ id: videoDownloadTasks.id })
         .from(videoDownloadTasks)
         .where(
           and(
             eq(videoDownloadTasks.userId, input.userId),
-            eq(videoDownloadTasks.status, "pending"),
+            or(
+              eq(videoDownloadTasks.status, "pending"),
+              // Stale running task of any agent (including ours — a fresh
+              // claim of our own stuck task is still the right move).
+              and(
+                eq(videoDownloadTasks.status, "running"),
+                lt(videoDownloadTasks.claimedAt, staleBefore),
+              ),
+            ),
           ),
         )
-        .orderBy(asc(videoDownloadTasks.createdAt))
+        // Prefer real pending work over preempting.
+        .orderBy(
+          sql`CASE WHEN ${videoDownloadTasks.status} = 'pending' THEN 0 ELSE 1 END`,
+          asc(videoDownloadTasks.createdAt),
+        )
         .limit(1)
         .all();
       if (!candidate) {
@@ -153,7 +174,7 @@ export class VideoTasks {
         .where(
           and(
             eq(videoDownloadTasks.id, candidate.id),
-            eq(videoDownloadTasks.status, "pending"),
+            inArray(videoDownloadTasks.status, ["pending", "running"]),
           ),
         )
         .returning()

@@ -2,7 +2,12 @@ import { beforeEach, describe, expect, test } from "vitest";
 
 import { eq } from "drizzle-orm";
 
-import { assets, AssetTypes, users } from "@karakeep/db/schema";
+import {
+  assets,
+  AssetTypes,
+  users,
+  videoDownloadTasks,
+} from "@karakeep/db/schema";
 import { BookmarkTypes } from "@karakeep/shared/types/bookmarks";
 
 import { VideoTasks } from "../models/videos";
@@ -124,6 +129,83 @@ describe("VideoTasks", () => {
     // Eventually there's nothing left.
     const third = await VideoTasks.claimNextTask(db, { userId: user.id });
     expect(third).toBeNull();
+  });
+
+  test<CustomTestContext>("claimNextTask preempts stale running tasks", async ({
+    db,
+    apiCallers,
+  }) => {
+    const user = await seedUser(db, "test1@test.com");
+    const bookmark = await apiCallers[0].bookmarks.createBookmark({
+      type: BookmarkTypes.LINK,
+      url: "https://example.com/video",
+    });
+    const { task } = await VideoTasks.createTask(db, {
+      userId: user.id,
+      bookmarkId: bookmark.id,
+    });
+    await VideoTasks.claimNextTask(db, {
+      userId: user.id,
+      agentId: "dead-agent",
+    });
+
+    // Simulate the dead agent: claimed long ago and never completed.
+    await db
+      .update(videoDownloadTasks)
+      .set({ claimedAt: new Date(Date.now() - 2 * 60 * 60 * 1000) })
+      .where(eq(videoDownloadTasks.id, task.id));
+
+    // A healthy agent with no pending work preempts the stale claim.
+    const claimed = await VideoTasks.claimNextTask(db, {
+      userId: user.id,
+      agentId: "healthy-agent",
+    });
+    expect(claimed?.id).toBe(task.id);
+    expect(claimed?.status).toBe("running");
+    expect(claimed?.agentId).toBe("healthy-agent");
+
+    // A fresh claim isn't preempted again.
+    const again = await VideoTasks.claimNextTask(db, { userId: user.id });
+    expect(again).toBeNull();
+  });
+
+  test<CustomTestContext>("claimNextTask prefers pending work over preempting", async ({
+    db,
+    apiCallers,
+  }) => {
+    const user = await seedUser(db, "test1@test.com");
+    const staleBookmark = await apiCallers[0].bookmarks.createBookmark({
+      type: BookmarkTypes.LINK,
+      url: "https://example.com/stale",
+    });
+    const { task: staleTask } = await VideoTasks.createTask(db, {
+      userId: user.id,
+      bookmarkId: staleBookmark.id,
+    });
+    await VideoTasks.claimNextTask(db, {
+      userId: user.id,
+      agentId: "dead-agent",
+    });
+    await db
+      .update(videoDownloadTasks)
+      .set({ claimedAt: new Date(Date.now() - 2 * 60 * 60 * 1000) })
+      .where(eq(videoDownloadTasks.id, staleTask.id));
+
+    const pendingBookmark = await apiCallers[0].bookmarks.createBookmark({
+      type: BookmarkTypes.LINK,
+      url: "https://example.com/pending",
+    });
+    await VideoTasks.createTask(db, {
+      userId: user.id,
+      bookmarkId: pendingBookmark.id,
+    });
+
+    const claimed = await VideoTasks.claimNextTask(db, {
+      userId: user.id,
+      agentId: "healthy-agent",
+    });
+    expect(claimed?.id).not.toBe(staleTask.id);
+    expect(claimed?.url).toBe("https://example.com/pending");
   });
 
   test<CustomTestContext>("completeTask records the result and the transcript", async ({
