@@ -49,8 +49,12 @@ export const configSchema = z.object({
 
   // The douyin_collect local database. When set, an aweme already collected
   // there is resolved from the local data (metadata, transcript, video
-  // file) instead of TikHub.
+  // file) instead of TikHub. The stored S3 credentials can be overridden
+  // (e.g. after a key rotation) and the recorded keys can carry a prefix.
   DOUYIN_COLLECT_DB: z.string().optional(),
+  DOUYIN_COLLECT_S3_ACCESS_KEY: z.string().optional(),
+  DOUYIN_COLLECT_S3_SECRET_KEY: z.string().optional(),
+  DOUYIN_COLLECT_S3_KEY_PREFIX: z.string().optional(),
 
   // Where the agent keeps its cursor file and temporary downloads.
   DATA_DIR: z.string().default("~/.local/share/karakeep-video-agent"),

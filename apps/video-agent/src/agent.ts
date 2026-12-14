@@ -38,6 +38,12 @@ interface AgentDeps {
   oss: QiniuOss | null;
   /** The douyin_collect local database, when configured. */
   collectDbPath: string | null;
+  /** Overrides for the douyin_collect bucket credentials and key prefix. */
+  collectS3Overrides?: {
+    accessKey?: string;
+    secretKey?: string;
+    keyPrefix?: string;
+  };
 }
 
 /** The pieces of TikHub's fetch_one_video response the agent uses. */
@@ -177,6 +183,10 @@ async function retryTransient<T>(fn: () => Promise<T>): Promise<T> {
     try {
       return await fn();
     } catch (error) {
+      if (error instanceof CollectVideoUnavailable) {
+        // Deterministic: no point retrying.
+        throw error;
+      }
       lastError = error;
       if (attempt < DOWNLOAD_ATTEMPTS) {
         await new Promise((resolve) =>
@@ -217,11 +227,25 @@ async function uploadVideo(
 }
 
 /**
- * Fast path: the aweme was already collected by douyin_collect, so the
- * metadata, the transcript and the video file all come from the local
- * database and its bucket — no TikHub call and no fresh ASR needed.
- * The transcript may still be missing in the collection; the local ASR
- * (if configured) fills it in from the video we already have.
+ * The collected object can't be fetched (missing from the bucket, dead
+ * credentials, ...) — the agent should fall back to TikHub for the video.
+ */
+class CollectVideoUnavailable extends Error {
+  constructor(
+    message: string,
+    readonly status?: number,
+  ) {
+    super(message);
+    this.name = "CollectVideoUnavailable";
+  }
+}
+
+/**
+ * Fast path: the aweme was already collected by douyin_collect, so its
+ * metadata and transcript come from the local database (no fresh ASR). The
+ * video is re-used from a kept local file or fetched from the collection's
+ * bucket; when the collection no longer has the file, the video itself is
+ * fetched through TikHub instead and only the transcript is reused.
  */
 async function processCollectedTask(
   task: VideoTask,
@@ -230,29 +254,59 @@ async function processCollectedTask(
   deps: AgentDeps,
   log: (message: string) => void,
 ): Promise<void> {
-  const title = record.description?.trim() || record.title?.trim() || "";
-  if (title) {
-    await deps.karakeep.updateBookmark(task.bookmarkId, {
-      title: title.slice(0, 1000),
-    });
-    log("Updated the bookmark's title from the douyin_collect database");
-  }
-
-  let tmpPath: string;
-  if (record.localPath) {
-    tmpPath = record.localPath;
+  let tmpPath: string | null = record.localPath;
+  if (tmpPath) {
     log(`Reusing the local file ${tmpPath}`);
   } else if (record.ossKey) {
+    try {
+      tmpPath = await downloadCollectVideo(deps, record.ossKey, task.id, log);
+    } catch (error) {
+      if (error instanceof CollectVideoUnavailable) {
+        log(
+          `The collected object ${record.ossKey} is unavailable (${error.status ?? "error"}), falling back to TikHub for the video`,
+        );
+      } else {
+        throw error;
+      }
+    }
+  }
+
+  let awemeDetail: AwemeDetail | undefined;
+  if (!tmpPath) {
+    const detail = await deps.tikhub.get<{
+      aweme_detail?: AwemeDetail;
+    }>("/api/v1/douyin/web/fetch_one_video", { aweme_id: awemeId });
+    awemeDetail = detail?.aweme_detail;
+    const watermarkedUrl = awemeDetail ? findPlayUrl(awemeDetail) : null;
+    if (!watermarkedUrl) {
+      throw new Error(
+        `The video ${awemeId} isn't in the douyin_collect data anymore and TikHub returned no play URL`,
+      );
+    }
     tmpPath = await retryTransient(async () =>
-      downloadCollectVideo(deps, record.ossKey!, task.id, log),
-    );
-  } else {
-    throw new Error(
-      `The douyin_collect record of ${awemeId} has neither a local file nor an OSS object`,
+      downloadVideo(
+        stripDouyinWatermark(watermarkedUrl!),
+        task.id,
+        deps.videoMaxSizeBytes,
+        log,
+      ),
     );
   }
 
   try {
+    if (awemeDetail) {
+      // The TikHub fallback also carries the real cover.
+      await updateBookmarkMetadata(deps, task, awemeDetail, log);
+    } else {
+      const title = record.description?.trim() || record.title?.trim() || "";
+      if (title) {
+        await deps.karakeep.updateBookmark(task.bookmarkId, {
+          title: title.slice(0, 1000),
+        });
+        log("Updated the bookmark's title from the douyin_collect database");
+      }
+    }
+
     const uploaded = await uploadVideo(deps, tmpPath, awemeId, log);
 
     let transcript: Awaited<ReturnType<typeof transcribeFile>> | undefined;
@@ -281,6 +335,10 @@ async function processCollectedTask(
         } else {
           throw error;
         }
+      }
+      if (transcript && transcript.text.trim().length === 0) {
+        log("The ASR returned no text (probably music only), dropping it");
+        transcript = undefined;
       }
     }
 
@@ -325,18 +383,20 @@ async function downloadCollectVideo(
   if (!deps.collectDbPath) {
     throw new Error("The douyin_collect database isn't configured");
   }
-  const s3 = getCollectS3Config(deps.collectDbPath);
+  const s3 = getCollectS3Config(deps.collectDbPath, deps.collectS3Overrides);
   if (!s3) {
     throw new Error(
       "The douyin_collect database has no enabled S3 bucket to fetch the video from",
     );
   }
-  const url = s3PresignedGetUrl(s3, ossKey, 3600);
-  log(`Downloading the collected video ${ossKey}`);
+  const key = `${s3.keyPrefix}${ossKey}`;
+  const url = s3PresignedGetUrl(s3, key, 3600);
+  log(`Downloading the collected video ${key}`);
   const response = await fetch(url);
   if (!response.ok || !response.body) {
-    throw new Error(
+    throw new CollectVideoUnavailable(
       `The douyin_collect OSS object ${ossKey} responded with ${response.status}`,
+      response.status,
     );
   }
   const tmpPath = path.join(os.tmpdir(), `karakeep-collect-${taskId}.mp4`);

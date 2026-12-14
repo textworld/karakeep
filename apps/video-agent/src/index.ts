@@ -87,9 +87,13 @@ try {
 
 if (config.DOUYIN_COLLECT_DB) {
   try {
-    const s3 = getCollectS3Config(config.DOUYIN_COLLECT_DB);
+    const s3 = getCollectS3Config(config.DOUYIN_COLLECT_DB, {
+      accessKey: config.DOUYIN_COLLECT_S3_ACCESS_KEY,
+      secretKey: config.DOUYIN_COLLECT_S3_SECRET_KEY,
+      keyPrefix: config.DOUYIN_COLLECT_S3_KEY_PREFIX,
+    });
     log(
-      `douyin_collect database enabled${s3 ? ", S3 bucket available" : ", no S3 bucket"}`,
+      `douyin_collect database enabled${s3 ? `, S3 bucket available (prefix "${s3.keyPrefix}")` : ", no S3 bucket"}`,
     );
   } catch (error) {
     console.error(
@@ -106,6 +110,11 @@ const deps = {
   videoMaxSizeBytes: config.VIDEO_MAX_SIZE_MB * 1024 * 1024,
   oss: qiniu,
   collectDbPath: config.DOUYIN_COLLECT_DB ?? null,
+  collectS3Overrides: {
+    accessKey: config.DOUYIN_COLLECT_S3_ACCESS_KEY,
+    secretKey: config.DOUYIN_COLLECT_S3_SECRET_KEY,
+    keyPrefix: config.DOUYIN_COLLECT_S3_KEY_PREFIX,
+  },
 };
 
 let stopping = false;

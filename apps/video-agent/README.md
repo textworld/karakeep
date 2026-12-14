@@ -75,6 +75,9 @@ pnpm --filter @karakeep/video-agent run
 | `QINIU_REGION` | no | `z0` | The bucket's storage region: `z0` (华东浙江), `z1`, `z2`, `na0`, `as0` or `cn-east-2`. |
 | `QINIU_URL_BASE` | no | — | The bucket's bound (or 30-day test) domain, e.g. `https://cdn.example.com`; the reported `ossUrl` is built from it. |
 | `DOUYIN_COLLECT_DB` | no | — | Path to a [douyin_collect](https://github.com/) `douyin.db` database. When set, an aweme that was already collected there is resolved from the local data: its metadata and transcript come from the database (no TikHub call, no fresh ASR), and the video is re-used from the kept local file or fetched from the collection's S3 bucket. |
+| `DOUYIN_COLLECT_S3_ACCESS_KEY` | no | — | Overrides the S3 access key stored in the collection's `oss_settings` (e.g. after a key rotation). |
+| `DOUYIN_COLLECT_S3_SECRET_KEY` | no | — | Overrides the stored S3 secret key. |
+| `DOUYIN_COLLECT_S3_KEY_PREFIX` | no | — | Prepended to the recorded `oss_url` keys, e.g. `textworld-sonic/`. |
 | `DATA_DIR` | no | `~/.local/share/karakeep-video-agent` | Where the agent keeps its state. |
 | `VIDEO_MAX_SIZE_MB` | no | `0` (unlimited) | Refuse to download videos over this size. |
 

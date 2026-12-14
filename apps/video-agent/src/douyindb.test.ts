@@ -110,7 +110,17 @@ describe("getCollectS3Config", () => {
       region: "cn-east-1",
       accessKey: "test-ak",
       secretKey: "test-sk",
+      keyPrefix: "",
     });
+  });
+
+  test("applies the overrides", () => {
+    const s3 = getCollectS3Config(dbPath, {
+      accessKey: "override-ak",
+      keyPrefix: "collect-bucket/",
+    })!;
+    expect(s3.accessKey).toBe("override-ak");
+    expect(s3.keyPrefix).toBe("collect-bucket/");
   });
 });
 
@@ -120,6 +130,7 @@ describe("s3PresignedGetUrl", () => {
     region: "cn-east-1",
     accessKey: "test-ak",
     secretKey: "test-sk",
+    keyPrefix: "",
   };
 
   test("presigns the object path with the expected parameters", () => {

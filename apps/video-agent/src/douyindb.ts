@@ -33,6 +33,8 @@ export interface DouyinCollectS3Config {
   region: string;
   accessKey: string;
   secretKey: string;
+  /** Prepend to the recorded oss_url keys, e.g. "<bucket>/". */
+  keyPrefix: string;
 }
 
 function parseTranscript(
@@ -132,10 +134,17 @@ export function lookupAwemeCollectRecord(
 
 /**
  * The collection's S3 bucket credentials, from its oss_settings table.
- * Returns null when OSS isn't enabled there.
+ * Returns null when OSS isn't enabled there. DOUYIN_COLLECT_S3_* overrides
+ * take precedence over the stored ones (e.g. when the stored key was
+ * rotated away).
  */
 export function getCollectS3Config(
   dbPath: string,
+  overrides?: {
+    accessKey?: string;
+    secretKey?: string;
+    keyPrefix?: string;
+  },
 ): DouyinCollectS3Config | null {
   const db = new DatabaseSync(dbPath, { readOnly: true });
   try {
@@ -158,8 +167,9 @@ export function getCollectS3Config(
     return {
       endpoint: row.endpoint_url,
       region: typeof row.region === "string" ? row.region : "us-east-1",
-      accessKey: row.access_key,
-      secretKey: row.secret_key,
+      accessKey: overrides?.accessKey ?? row.access_key,
+      secretKey: overrides?.secretKey ?? row.secret_key,
+      keyPrefix: overrides?.keyPrefix ?? "",
     };
   } finally {
     db.close();
