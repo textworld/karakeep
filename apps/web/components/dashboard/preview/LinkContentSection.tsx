@@ -131,6 +131,13 @@ export function useLinkSection(bookmark: ZBookmark) {
       defaultSection = "overview";
     }
   }
+  // A downloaded video is the point of the bookmark: show the player first.
+  if (
+    bookmark.content.type === BookmarkTypes.LINK &&
+    (bookmark.content.videoAssetId || bookmark.content.hasOssVideo)
+  ) {
+    defaultSection = "video";
+  }
   const [section, setSection] = useQueryState("section", {
     defaultValue: defaultSection,
   });
@@ -225,7 +232,10 @@ export default function LinkContentSection({
     );
   } else if (section === "archive") {
     content = <FullPageArchiveSection link={bookmark.content} />;
-  } else if (section === "video") {
+  } else if (
+    section === "video" &&
+    (bookmark.content.videoAssetId || bookmark.content.hasOssVideo)
+  ) {
     content = <VideoSection link={bookmark.content} bookmark={bookmark} />;
   } else if (section === "pdf") {
     content = <PDFSection link={bookmark.content} />;

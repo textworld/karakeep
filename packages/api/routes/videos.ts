@@ -143,8 +143,15 @@ const app = new Hono<{
     },
   )
   .get("/oss-redirect/:bookmarkId", async (c) => {
-    // Streams the video through a short-lived signed URL. No API-key scope:
-    // the web player (session cookie) uses this route.
+    // Serves the agent-reported OSS video. No API-key scope: the web player
+    // (session cookie) uses this route.
+    //
+    // When Qiniu credentials are configured, the video is streamed through
+    // this server instead of redirecting to the bucket URL: the recorded
+    // URL is usually plain HTTP (a Qiniu test domain), which the browser
+    // would block as mixed content on this HTTPS page. Streaming also keeps
+    // the private bucket's signed URL hidden from the client. Range headers
+    // are forwarded so the player can seek.
     const ossUrl = await VideoTasks.getOssUrlForBookmark(c.var.ctx.db, {
       userId: c.var.ctx.user.id,
       bookmarkId: c.req.param("bookmarkId"),
@@ -160,16 +167,46 @@ const app = new Hono<{
       // buckets work, private ones answer 401).
       return c.redirect(ossUrl);
     }
-    return c.redirect(
-      qiniuSignedDownloadUrl(
-        ossUrl,
-        serverConfig.qiniu.accessKey,
-        serverConfig.qiniu.secretKey,
-        // The player streams the file once; an hour is plenty and the
-        // redirect is regenerated on every visit.
-        3600,
-      ),
+    const signedUrl = qiniuSignedDownloadUrl(
+      ossUrl,
+      serverConfig.qiniu.accessKey,
+      serverConfig.qiniu.secretKey,
+      // The proxy re-signs on every request, so a short TTL is plenty.
+      300,
     );
+    const range = c.req.header("range");
+    const upstream = await fetch(signedUrl, {
+      headers: range ? { Range: range } : {},
+      // Large files: stream instead of buffering.
+      signal: AbortSignal.timeout(60 * 60_000),
+    });
+    if (!upstream.ok) {
+      throw new TRPCError({
+        code: "NOT_FOUND",
+        message: `The OSS video responded with ${upstream.status}`,
+      });
+    }
+    const headers = new Headers();
+    for (const header of [
+      "content-type",
+      "content-length",
+      "content-range",
+      "accept-ranges",
+      "etag",
+      "last-modified",
+    ]) {
+      const value = upstream.headers.get(header);
+      if (value) {
+        headers.set(header, value);
+      }
+    }
+    if (!headers.has("accept-ranges")) {
+      headers.set("accept-ranges", "bytes");
+    }
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers,
+    });
   })
   .get("/tasks/:taskId", apiKeyScopeMiddleware("videos", "read"), async (c) => {
     const task = await VideoTasks.getTask(c.var.ctx.db, {
