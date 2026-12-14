@@ -23,7 +23,11 @@ export default function VideoTranscriptBox({
   const [isOpen, setIsOpen] = useState(true);
   const bookmarkId = bookmark.id;
 
-  const { data: transcript, isPending: isLoading } = useQuery({
+  const {
+    data: transcript,
+    isPending: isLoading,
+    isError,
+  } = useQuery({
     // A plain fetch: the transcript REST endpoint accepts the session cookie
     // like it accepts an agent's API key.
     queryKey: ["video-transcript", bookmarkId],
@@ -44,19 +48,32 @@ export default function VideoTranscriptBox({
     },
     enabled: bookmark.content.type === BookmarkTypes.LINK,
     staleTime: 60 * 1000,
-    retry: (count, error) =>
-      error instanceof Error && error.message === "status 500"
-        ? count < 3
-        : false,
+    retry: 2,
   });
 
   if (
     bookmark.content.type !== BookmarkTypes.LINK ||
     (!bookmark.content.videoAssetId && !bookmark.content.hasOssVideo) ||
-    isLoading ||
-    !transcript ||
-    transcript.text.trim().length === 0
+    isLoading
   ) {
+    return null;
+  }
+
+  // A transcript is expected (the flag says an agent reported one, or the
+  // video itself is an asset), so a load failure must be visible instead of
+  // silently hiding the block.
+  if (isError) {
+    return (
+      <>
+        <Separator />
+        <p className="text-xs text-muted-foreground">
+          {t("preview.transcript_load_failed")}
+        </p>
+      </>
+    );
+  }
+
+  if (!transcript || transcript.text.trim().length === 0) {
     return null;
   }
 

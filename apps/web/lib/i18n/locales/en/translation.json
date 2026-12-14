@@ -1451,6 +1451,7 @@
     "close_highlights": "Close highlights",
     "print": "Print",
     "transcript": "Transcript",
+    "transcript_load_failed": "Failed to load the video transcript. Try refreshing the page.",
     "highlights_saved_count": "{{count}} saved",
     "unavailable_view": {
       "no_screenshot": "No screenshot saved"
