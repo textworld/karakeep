@@ -1,8 +1,8 @@
-// The API the external video download agents talk to. Karakeep doesn't
+﻿// The API the external video download agents talk to. Karakeep doesn't
 // download videos itself: agents claim the pending tasks here, download the
-// videos elsewhere, and report the results back — the video's object storage
+// videos elsewhere, and report the results back 鈥?the video's object storage
 // (OSS) address, optionally a file uploaded through `POST /api/v1/assets`,
-// and the video's transcript (文稿).
+// and the video's transcript (鏂囩).
 
 import { zValidator } from "@hono/zod-validator";
 import { TRPCError } from "@trpc/server";
@@ -24,6 +24,13 @@ import { apiKeyScopeMiddleware } from "../middlewares/apiKeyScopes";
 import { authMiddleware } from "../middlewares/auth";
 import { createRateLimitMiddleware } from "../middlewares/rateLimit";
 import { rejectMutationInReadOnlyMode } from "../middlewares/readOnlyMode";
+
+/**
+ * Admin API keys operate across all users: one agent with an admin key
+ * serves the video download queues of every user of the instance.
+ */
+const crossUser = (ctx: { user: { role: string | null } }) =>
+  ctx.user.role === "admin";
 
 const app = new Hono<{
   Variables: {
@@ -88,6 +95,7 @@ const app = new Hono<{
       const task = await VideoTasks.claimNextTask(c.var.ctx.db, {
         userId: c.var.ctx.user.id,
         agentId,
+        crossUser: crossUser(c.var.ctx),
       });
       if (!task) {
         return c.json({ task: null });
@@ -110,6 +118,7 @@ const app = new Hono<{
       const task = await VideoTasks.completeTask(c.var.ctx.db, {
         userId: c.var.ctx.user.id,
         taskId: c.req.param("taskId"),
+        crossUser: crossUser(c.var.ctx),
         ...input,
       });
       return c.json({ task });
@@ -126,6 +135,7 @@ const app = new Hono<{
         userId: c.var.ctx.user.id,
         taskId: c.req.param("taskId"),
         error,
+        crossUser: crossUser(c.var.ctx),
       });
       return c.json({ task });
     },
@@ -138,6 +148,7 @@ const app = new Hono<{
       const task = await VideoTasks.resetTask(c.var.ctx.db, {
         userId: c.var.ctx.user.id,
         taskId: c.req.param("taskId"),
+        crossUser: crossUser(c.var.ctx),
       });
       return c.json({ task });
     },
@@ -155,6 +166,7 @@ const app = new Hono<{
     const ossUrl = await VideoTasks.getOssUrlForBookmark(c.var.ctx.db, {
       userId: c.var.ctx.user.id,
       bookmarkId: c.req.param("bookmarkId"),
+      crossUser: crossUser(c.var.ctx),
     });
     if (!ossUrl) {
       throw new TRPCError({
@@ -222,6 +234,7 @@ const app = new Hono<{
       const transcript = await VideoTasks.getTranscript(c.var.ctx.db, {
         userId: c.var.ctx.user.id,
         bookmarkId: c.req.param("bookmarkId"),
+        crossUser: crossUser(c.var.ctx),
       });
       return c.json({ transcript });
     },

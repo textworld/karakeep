@@ -223,7 +223,11 @@ Videos downloaded by the external video agents can live in a private [Qiniu Clou
 | ------------------------------- | -------- | -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | QINIU_ACCESS_KEY                | No       | Not set                    | The Qiniu access key, used together with `QINIU_SECRET_KEY` to sign the download URLs of the videos stored in the private bucket.                                                                   |
 | QINIU_SECRET_KEY                | No       | Not set                    | The Qiniu secret key.                                                                                                                                                                                   |
-| VIDEO_TASK_STALE_RUNNING_MIN    | No       | 30                         | A running video download task older than this (minutes) is considered abandoned: when an agent has no pending tasks left, it preempts such tasks and re-executes them.                                                  |
+| `VIDEO_TASK_STALE_RUNNING_MIN    | No       | 30                         | A running video download task older than this (minutes) is considered abandoned: when an agent has no pending tasks left, it preempts such tasks and re-executes them.                                                  |
+
+### Video Agent Users
+
+By default, a video agent with a user's API key only serves that user's download queue. **An agent running with an admin's API key serves the queues of all users of the instance**: it claims their pending tasks, preempts abandoned ones, and reports results back to the task owner's bookmark automatically.
 
 ## OCR Configs
 

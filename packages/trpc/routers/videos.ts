@@ -7,8 +7,9 @@ const authedVideoProcedure = authedProcedure;
 
 export const videosAppRouter = router({
   // The per-agent overview of the video download tasks, for the admin UI.
+  // Admins see the tasks of every user of the instance.
   agentsOverview: authedVideoProcedure.query(({ ctx }) =>
-    VideoTasks.getAgentOverview(ctx.db, ctx.user.id),
+    VideoTasks.getAgentOverview(ctx.db, ctx.user.id, ctx.user.role === "admin"),
   ),
   // The recent tasks of one agent (agentId = null means unclaimed).
   agentTasks: authedVideoProcedure
@@ -27,6 +28,7 @@ export const videosAppRouter = router({
         agentId: input.agentId,
         status: input.status,
         limit: input.limit,
+        crossUser: ctx.user.role === "admin",
       }),
     ),
   // Reopens a failed (or stuck) task so an agent can claim it again.

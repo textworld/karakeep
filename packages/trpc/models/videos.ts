@@ -125,10 +125,13 @@ export class VideoTasks {
    * for longer than the stale threshold are preempted instead — an agent
    * that claimed a task and died would otherwise block it forever. Returns
    * null when there's nothing left to do.
+   *
+   * With `crossUser` (admin API keys), the queue spans all users of the
+   * instance.
    */
   static async claimNextTask(
     db: Database,
-    input: { userId: string; agentId?: string },
+    input: { userId: string; agentId?: string; crossUser?: boolean },
   ): Promise<VideoTask | null> {
     // better-sqlite3 transactions are synchronous: keep the callback free of
     // any await.
@@ -141,7 +144,9 @@ export class VideoTasks {
         .from(videoDownloadTasks)
         .where(
           and(
-            eq(videoDownloadTasks.userId, input.userId),
+            input.crossUser
+              ? undefined
+              : eq(videoDownloadTasks.userId, input.userId),
             or(
               eq(videoDownloadTasks.status, "pending"),
               // Stale running task of any agent (including ours — a fresh
@@ -208,24 +213,37 @@ export class VideoTasks {
     return rows.map(toVideoTask);
   }
 
-  static async getTask(
+  /**
+   * Fetches a task row. With `crossUser` (admin API keys), the task is
+   * looked up across all users so one admin agent can serve everyone.
+   */
+  private static async getTaskRow(
     db: Database,
-    input: { userId: string; taskId: string },
-  ): Promise<VideoTask> {
+    input: { userId: string; taskId: string; crossUser?: boolean },
+  ): Promise<VideoTaskRow> {
     const [row] = await db
       .select()
       .from(videoDownloadTasks)
       .where(
-        and(
-          eq(videoDownloadTasks.id, input.taskId),
-          eq(videoDownloadTasks.userId, input.userId),
-        ),
+        input.crossUser
+          ? eq(videoDownloadTasks.id, input.taskId)
+          : and(
+              eq(videoDownloadTasks.id, input.taskId),
+              eq(videoDownloadTasks.userId, input.userId),
+            ),
       )
       .limit(1);
     if (!row) {
       throw new TRPCError({ code: "NOT_FOUND", message: "Task not found" });
     }
-    return toVideoTask(row);
+    return row;
+  }
+
+  static async getTask(
+    db: Database,
+    input: { userId: string; taskId: string; crossUser?: boolean },
+  ): Promise<VideoTask> {
+    return toVideoTask(await this.getTaskRow(db, input));
   }
 
   /**
@@ -235,9 +253,16 @@ export class VideoTasks {
    */
   static async completeTask(
     db: Database,
-    input: { userId: string; taskId: string } & ZVideoTaskResult,
+    input: {
+      userId: string;
+      taskId: string;
+      crossUser?: boolean;
+    } & ZVideoTaskResult,
   ): Promise<VideoTask> {
-    const task = await this.getTask(db, input);
+    const row = await this.getTaskRow(db, input);
+    const task = toVideoTask(row);
+    // The task may belong to a different user than the reporting admin key.
+    const ownerId = row.userId;
     if (task.status === "completed") {
       throw new TRPCError({
         code: "BAD_REQUEST",
@@ -247,13 +272,13 @@ export class VideoTasks {
 
     if (input.assetId) {
       await this.attachVideoAsset(db, {
-        userId: input.userId,
+        userId: ownerId,
         bookmarkId: task.bookmarkId,
         assetId: input.assetId,
       });
     }
 
-    const [row] = await db
+    const updated = await db
       .update(videoDownloadTasks)
       .set({
         status: "completed",
@@ -269,19 +294,24 @@ export class VideoTasks {
 
     if (input.transcript) {
       await this.saveTranscript(db, {
-        userId: input.userId,
+        userId: ownerId,
         bookmarkId: task.bookmarkId,
         transcript: input.transcript,
         durationSecs: input.durationSecs ?? null,
       });
     }
 
-    return toVideoTask(row);
+    return toVideoTask(updated[0]!);
   }
 
   static async failTask(
     db: Database,
-    input: { userId: string; taskId: string; error: string },
+    input: {
+      userId: string;
+      taskId: string;
+      error: string;
+      crossUser?: boolean;
+    },
   ): Promise<VideoTask> {
     const task = await this.getTask(db, input);
     if (task.status === "completed") {
@@ -308,9 +338,9 @@ export class VideoTasks {
    */
   static async resetTask(
     db: Database,
-    input: { userId: string; taskId: string },
+    input: { userId: string; taskId: string; crossUser?: boolean },
   ): Promise<VideoTask> {
-    await this.getTask(db, input);
+    await this.getTaskRow(db, input);
     const [row] = await db
       .update(videoDownloadTasks)
       .set({
@@ -332,7 +362,7 @@ export class VideoTasks {
    */
   static async getOssUrlForBookmark(
     db: Database,
-    input: { userId: string; bookmarkId: string },
+    input: { userId: string; bookmarkId: string; crossUser?: boolean },
   ): Promise<string | null> {
     const [row] = await db
       .select({ ossUrl: videoDownloadTasks.ossUrl })
@@ -340,7 +370,9 @@ export class VideoTasks {
       .where(
         and(
           eq(videoDownloadTasks.bookmarkId, input.bookmarkId),
-          eq(videoDownloadTasks.userId, input.userId),
+          input.crossUser
+            ? undefined
+            : eq(videoDownloadTasks.userId, input.userId),
           eq(videoDownloadTasks.status, "completed"),
           isNotNull(videoDownloadTasks.ossUrl),
         ),
@@ -356,7 +388,11 @@ export class VideoTasks {
    * agent has in every status and when it was last active, plus the most
    * recent failed tasks (with their errors) for quick triage.
    */
-  static async getAgentOverview(db: Database, userId: string) {
+  static async getAgentOverview(
+    db: Database,
+    userId: string,
+    crossUser?: boolean,
+  ) {
     const rows = await db
       .select({
         agentId: videoDownloadTasks.agentId,
@@ -367,7 +403,7 @@ export class VideoTasks {
         >`max(coalesce(${videoDownloadTasks.completedAt}, ${videoDownloadTasks.claimedAt}, ${videoDownloadTasks.createdAt}))`,
       })
       .from(videoDownloadTasks)
-      .where(eq(videoDownloadTasks.userId, userId))
+      .where(crossUser ? undefined : eq(videoDownloadTasks.userId, userId))
       .groupBy(videoDownloadTasks.agentId, videoDownloadTasks.status);
 
     const agents = new Map<
@@ -418,7 +454,7 @@ export class VideoTasks {
       .from(videoDownloadTasks)
       .where(
         and(
-          eq(videoDownloadTasks.userId, userId),
+          crossUser ? undefined : eq(videoDownloadTasks.userId, userId),
           eq(videoDownloadTasks.status, "failed"),
         ),
       )
@@ -446,10 +482,11 @@ export class VideoTasks {
       agentId: string | null;
       status?: "pending" | "running" | "completed" | "failed";
       limit: number;
+      crossUser?: boolean;
     },
   ) {
     const conditions = [
-      eq(videoDownloadTasks.userId, input.userId),
+      input.crossUser ? undefined : eq(videoDownloadTasks.userId, input.userId),
       input.agentId === null
         ? isNull(videoDownloadTasks.agentId)
         : eq(videoDownloadTasks.agentId, input.agentId),
@@ -477,7 +514,7 @@ export class VideoTasks {
 
   static async getTranscript(
     db: Database,
-    input: { userId: string; bookmarkId: string },
+    input: { userId: string; bookmarkId: string; crossUser?: boolean },
   ): Promise<TranscriptRow | null> {
     const [row] = await db
       .select()
@@ -485,7 +522,7 @@ export class VideoTasks {
       .where(
         and(
           eq(transcripts.bookmarkId, input.bookmarkId),
-          eq(transcripts.userId, input.userId),
+          input.crossUser ? undefined : eq(transcripts.userId, input.userId),
         ),
       )
       .limit(1);

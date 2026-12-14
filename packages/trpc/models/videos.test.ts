@@ -131,6 +131,61 @@ describe("VideoTasks", () => {
     expect(third).toBeNull();
   });
 
+  test<CustomTestContext>("an admin agent claims and completes tasks of all users", async ({
+    db,
+    apiCallers,
+  }) => {
+    const user = await seedUser(db, "test1@test.com");
+    const otherUser = await seedUser(db, "test2@test.com");
+    const bookmark = await apiCallers[1].bookmarks.createBookmark({
+      type: BookmarkTypes.LINK,
+      url: "https://example.com/video",
+    });
+    await VideoTasks.createTask(db, {
+      userId: otherUser.id,
+      bookmarkId: bookmark.id,
+    });
+
+    // Without crossUser the admin only sees their own (empty) queue.
+    const ownQueue = await VideoTasks.claimNextTask(db, {
+      userId: user.id,
+      agentId: "admin-agent",
+    });
+    expect(ownQueue).toBeNull();
+
+    // With crossUser the admin agent picks up the other user's task...
+    const claimed = await VideoTasks.claimNextTask(db, {
+      userId: user.id,
+      agentId: "admin-agent",
+      crossUser: true,
+    });
+    expect(claimed?.id).toBeDefined();
+
+    // ...and the result lands on the task owner's bookmark.
+    const completed = await VideoTasks.completeTask(db, {
+      userId: user.id,
+      taskId: claimed!.id,
+      crossUser: true,
+      ossUrl: "https://oss.example.com/video.mp4",
+      sizeBytes: 10,
+      transcript: {
+        provider: "qwen",
+        language: "Chinese",
+        text: "跨用户文稿",
+        segments: [],
+        durationSecs: 5,
+      },
+    });
+    expect(completed.status).toBe("completed");
+    expect(completed.ossUrl).toBe("https://oss.example.com/video.mp4");
+
+    const transcript = await VideoTasks.getTranscript(db, {
+      userId: otherUser.id,
+      bookmarkId: bookmark.id,
+    });
+    expect(transcript?.text).toBe("跨用户文稿");
+  });
+
   test<CustomTestContext>("claimNextTask preempts stale running tasks", async ({
     db,
     apiCallers,
