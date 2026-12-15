@@ -1171,6 +1171,8 @@ export const videoDownloadTasks = sqliteTable(
     assetId: text("assetId"),
     // The video file kept on the agent's own machine (local storage mode).
     localPath: text("localPath"),
+    // The douyin CDN play URL the agent resolved and downloaded from.
+    cdnUrl: text("cdnUrl"),
     sizeBytes: integer("sizeBytes"),
     durationSecs: integer("durationSecs"),
     createdAt: createdAtField(),

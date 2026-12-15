@@ -285,6 +285,7 @@ export class VideoTasks {
         ossUrl: input.ossUrl ?? null,
         assetId: input.assetId ?? null,
         localPath: input.localPath ?? null,
+        cdnUrl: input.cdnUrl ?? null,
         sizeBytes: input.sizeBytes ?? null,
         durationSecs: input.durationSecs ?? null,
         error: null,

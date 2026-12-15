@@ -22,13 +22,15 @@ const taskDetails = (task: {
   ossUrl: string | null;
   assetId: string | null;
   localPath: string | null;
+  cdnUrl: string | null;
 }) => `Task ID: ${task.id}
 Bookmark ID: ${task.bookmarkId}
 URL: ${task.url}
 ${task.awemeId ? `aweme ID: ${task.awemeId}\n` : ""}Status: ${task.status}${task.agentId ? ` (agent: ${task.agentId})` : ""}
 OSS URL: ${task.ossUrl ?? "not reported yet"}
 Asset ID: ${task.assetId ?? "not reported yet"}
-Local file: ${task.localPath ?? "not reported"}${task.error ? `\nError: ${task.error}` : ""}`;
+Local file: ${task.localPath ?? "not reported"}
+Douyin CDN url: ${task.cdnUrl ?? "not reported"}${task.error ? `\nError: ${task.error}` : ""}`;
 
 export const listVideoTasksInputSchema = {
   status: z

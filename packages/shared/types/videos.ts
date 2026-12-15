@@ -23,6 +23,8 @@ export const zVideoTaskSchema = z.object({
   assetId: z.string().nullable(),
   /** The video file kept on the agent's own machine, when it saves locally. */
   localPath: z.string().nullable(),
+  /** The douyin CDN play URL the agent downloaded from. */
+  cdnUrl: z.string().nullable(),
   sizeBytes: z.number().nullable(),
   durationSecs: z.number().nullable(),
   createdAt: z.date(),
@@ -67,11 +69,17 @@ export const zVideoTaskResultSchema = z
     assetId: z.string().optional(),
     /** The video file kept on the agent's own machine (local storage mode). */
     localPath: z.string().min(1).optional(),
+    /** The douyin CDN play URL the agent resolved and downloaded from. */
+    cdnUrl: z.string().url().optional(),
     sizeBytes: z.number().int().min(0).optional(),
     durationSecs: z.number().int().min(0).optional(),
     transcript: zTranscriptSchema.optional(),
   })
-  .refine((result) => result.ossUrl || result.assetId || result.localPath, {
-    message: "One of ossUrl, assetId or localPath has to be provided",
-  });
+  .refine(
+    (result) =>
+      result.ossUrl || result.assetId || result.localPath || result.cdnUrl,
+    {
+      message: "One of ossUrl, assetId, localPath or cdnUrl has to be provided",
+    },
+  );
 export type ZVideoTaskResult = z.infer<typeof zVideoTaskResultSchema>;

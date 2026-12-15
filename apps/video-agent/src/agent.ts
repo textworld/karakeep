@@ -162,6 +162,7 @@ export async function processTask(
       assetId,
       ossUrl,
       localPath,
+      cdnUrl: videoUrl,
       sizeBytes: size,
       durationSecs:
         Math.round(
@@ -310,6 +311,7 @@ async function processCollectedTask(
   }
 
   let awemeDetail: AwemeDetail | undefined;
+  let cdnUrl: string | undefined;
   if (!tmpPath) {
     const detail = await deps.tikhub.get<{
       aweme_detail?: AwemeDetail;
@@ -321,13 +323,9 @@ async function processCollectedTask(
         `The video ${awemeId} isn't in the douyin_collect data anymore and TikHub returned no play URL`,
       );
     }
+    cdnUrl = stripDouyinWatermark(watermarkedUrl);
     tmpPath = await retryTransient(async () =>
-      downloadVideo(
-        stripDouyinWatermark(watermarkedUrl!),
-        task.id,
-        deps.videoMaxSizeBytes,
-        log,
-      ),
+      downloadVideo(cdnUrl!, task.id, deps.videoMaxSizeBytes, log),
     );
   }
 
@@ -396,6 +394,7 @@ async function processCollectedTask(
       assetId: delivered.assetId,
       ossUrl: delivered.ossUrl,
       localPath: delivered.localPath,
+      cdnUrl,
       sizeBytes: delivered.size,
       durationSecs:
         (transcript?.durationSecs != null

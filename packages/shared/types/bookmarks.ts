@@ -135,6 +135,10 @@ export const zBookmarkedLinkSchema = z.object({
   // True when a completed video download task reported an OSS address for
   // the video (no karakeep asset exists; play it through the OSS redirect).
   hasOssVideo: z.boolean().nullish(),
+  // The video file the agent kept on its own machine (local storage mode).
+  localVideoPath: z.string().nullish(),
+  // The douyin CDN play url the agent downloaded from.
+  videoCdnUrl: z.string().nullish(),
   favicon: z.string().nullish(),
   htmlContent: z.string().nullish(),
   contentAssetId: z.string().nullish(),

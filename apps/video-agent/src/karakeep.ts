@@ -64,6 +64,7 @@ export class KarakeepApi {
       assetId?: string;
       ossUrl?: string;
       localPath?: string;
+      cdnUrl?: string;
       sizeBytes?: number;
       durationSecs?: number;
       transcript?: TranscriptInput;

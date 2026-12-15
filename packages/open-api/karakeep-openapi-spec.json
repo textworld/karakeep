@@ -295,6 +295,14 @@
                     "type": "boolean",
                     "nullable": true
                   },
+                  "localVideoPath": {
+                    "type": "string",
+                    "nullable": true
+                  },
+                  "videoCdnUrl": {
+                    "type": "string",
+                    "nullable": true
+                  },
                   "favicon": {
                     "type": "string",
                     "nullable": true
@@ -1003,6 +1011,10 @@
             "type": "string",
             "nullable": true
           },
+          "cdnUrl": {
+            "type": "string",
+            "nullable": true
+          },
           "sizeBytes": {
             "type": "number",
             "nullable": true
@@ -1037,6 +1049,7 @@
           "ossUrl",
           "assetId",
           "localPath",
+          "cdnUrl",
           "sizeBytes",
           "durationSecs",
           "createdAt",
@@ -6207,6 +6220,10 @@
                   "localPath": {
                     "type": "string",
                     "minLength": 1
+                  },
+                  "cdnUrl": {
+                    "type": "string",
+                    "format": "uri"
                   },
                   "sizeBytes": {
                     "type": "integer",

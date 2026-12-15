@@ -198,6 +198,16 @@ export class Bookmark extends BareBookmark {
         hasOssVideo: bookmark.videoTasks.some(
           (task) => task.status === "completed" && task.ossUrl !== null,
         ),
+        // The video file the agent kept on its own machine, and the douyin
+        // CDN url it downloaded from (local storage mode).
+        localVideoPath:
+          bookmark.videoTasks.find(
+            (task) => task.status === "completed" && task.localPath !== null,
+          )?.localPath ?? null,
+        videoCdnUrl:
+          bookmark.videoTasks.find(
+            (task) => task.status === "completed" && task.cdnUrl !== null,
+          )?.cdnUrl ?? null,
         url: link.url,
         title: link.title,
         description: link.description,

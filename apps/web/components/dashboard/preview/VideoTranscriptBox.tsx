@@ -53,7 +53,9 @@ export default function VideoTranscriptBox({
 
   if (
     bookmark.content.type !== BookmarkTypes.LINK ||
-    (!bookmark.content.videoAssetId && !bookmark.content.hasOssVideo) ||
+    (!bookmark.content.videoAssetId &&
+      !bookmark.content.hasOssVideo &&
+      !bookmark.content.localVideoPath) ||
     isLoading
   ) {
     return null;
@@ -77,9 +79,19 @@ export default function VideoTranscriptBox({
     return null;
   }
 
+  const localFileName = bookmark.content.localVideoPath
+    ? bookmark.content.localVideoPath.split(/[\\/]/).pop()
+    : null;
+
   return (
     <>
       <Separator />
+      {localFileName && (
+        <p className="flex items-center gap-2 font-mono text-xs text-muted-foreground">
+          {t("preview.local_video_file")}
+          <span className="truncate">{localFileName}</span>
+        </p>
+      )}
       <Collapsible open={isOpen} onOpenChange={setIsOpen}>
         <CollapsibleTrigger
           disabled={readOnly}
