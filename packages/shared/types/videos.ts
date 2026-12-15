@@ -21,6 +21,8 @@ export const zVideoTaskSchema = z.object({
   error: z.string().nullable(),
   ossUrl: z.string().nullable(),
   assetId: z.string().nullable(),
+  /** The video file kept on the agent's own machine, when it saves locally. */
+  localPath: z.string().nullable(),
   sizeBytes: z.number().nullable(),
   durationSecs: z.number().nullable(),
   createdAt: z.date(),
@@ -63,11 +65,13 @@ export const zVideoTaskResultSchema = z
     ossUrl: z.string().url().optional(),
     /** An asset uploaded through `POST /api/v1/assets` to attach to the bookmark. */
     assetId: z.string().optional(),
+    /** The video file kept on the agent's own machine (local storage mode). */
+    localPath: z.string().min(1).optional(),
     sizeBytes: z.number().int().min(0).optional(),
     durationSecs: z.number().int().min(0).optional(),
     transcript: zTranscriptSchema.optional(),
   })
-  .refine((result) => result.ossUrl || result.assetId, {
-    message: "Either ossUrl or assetId has to be provided",
+  .refine((result) => result.ossUrl || result.assetId || result.localPath, {
+    message: "One of ossUrl, assetId or localPath has to be provided",
   });
 export type ZVideoTaskResult = z.infer<typeof zVideoTaskResultSchema>;

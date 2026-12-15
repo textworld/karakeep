@@ -19,9 +19,12 @@ import type { AsrConfig } from "./asr";
 import { qiniuConfig, loadConfig } from "./config";
 import type { QiniuConfig } from "./config";
 import { getCollectS3Config } from "./douyindb";
+import { LocalVideoStore } from "./localStore";
 import { KarakeepApi } from "./karakeep";
 import { TikHubClient } from "./tikhub";
 import { QiniuOss } from "./oss";
+import * as os from "os";
+import * as path from "path";
 
 const config = loadConfig();
 const log = (message: string) => console.log(`[video-agent] ${message}`);
@@ -69,14 +72,34 @@ if (!asrConfig) {
   );
 }
 
+// Local storage mode takes priority over the Qiniu configuration.
+let localSave: LocalVideoStore | null = null;
 let qiniu: QiniuOss | null = null;
 try {
-  const qiniuCfg: QiniuConfig | null = qiniuConfig(config);
-  if (qiniuCfg) {
-    qiniu = new QiniuOss(qiniuCfg);
-    log(
-      `Videos will be uploaded to the Qiniu bucket ${qiniuCfg.bucket} (${qiniuCfg.region})`,
+  if (config.VIDEO_SAVE_DIR) {
+    const saveDir = config.VIDEO_SAVE_DIR.replace(
+      /^~(?=$|[/\\])/,
+      os.homedir(),
     );
+    const mappingsDb = path.join(
+      config.DATA_DIR.replace(/^~(?=$|[/\\])/, os.homedir()),
+      "local-videos.db",
+    );
+    localSave = new LocalVideoStore(saveDir, mappingsDb);
+    log(
+      `Videos will be saved locally under ${saveDir} (mapping: ${mappingsDb})`,
+    );
+    if (config.QINIU_ACCESS_KEY) {
+      log("QINIU_* is also configured but ignored in local storage mode");
+    }
+  } else {
+    const qiniuCfg: QiniuConfig | null = qiniuConfig(config);
+    if (qiniuCfg) {
+      qiniu = new QiniuOss(qiniuCfg);
+      log(
+        `Videos will be uploaded to the Qiniu bucket ${qiniuCfg.bucket} (${qiniuCfg.region})`,
+      );
+    }
   }
 } catch (error) {
   console.error(
@@ -109,6 +132,7 @@ const deps = {
   asrConfig,
   videoMaxSizeBytes: config.VIDEO_MAX_SIZE_MB * 1024 * 1024,
   oss: qiniu,
+  localSave,
   collectDbPath: config.DOUYIN_COLLECT_DB ?? null,
   collectS3Overrides: {
     accessKey: config.DOUYIN_COLLECT_S3_ACCESS_KEY,

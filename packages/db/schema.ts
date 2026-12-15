@@ -1169,6 +1169,8 @@ export const videoDownloadTasks = sqliteTable(
     error: text("error"),
     ossUrl: text("ossUrl"),
     assetId: text("assetId"),
+    // The video file kept on the agent's own machine (local storage mode).
+    localPath: text("localPath"),
     sizeBytes: integer("sizeBytes"),
     durationSecs: integer("durationSecs"),
     createdAt: createdAtField(),

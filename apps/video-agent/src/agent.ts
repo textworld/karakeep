@@ -28,6 +28,7 @@ import {
 import type { DouyinCollectRecord } from "./douyindb";
 import { KarakeepApi } from "./karakeep";
 import type { QiniuOss } from "./oss";
+import { LocalVideoStore } from "./localStore";
 
 interface AgentDeps {
   karakeep: KarakeepApi;
@@ -36,6 +37,8 @@ interface AgentDeps {
   videoMaxSizeBytes: number;
   /** When set, videos go to the bucket and are reported as an ossUrl. */
   oss: QiniuOss | null;
+  /** When set, videos are kept on this machine and mapped by url. */
+  localSave: LocalVideoStore | null;
   /** The douyin_collect local database, when configured. */
   collectDbPath: string | null;
   /** Overrides for the douyin_collect bucket credentials and key prefix. */
@@ -101,10 +104,23 @@ export async function processTask(
     downloadVideo(videoUrl, task.id, deps.videoMaxSizeBytes, log),
   );
   try {
-    const uploaded = await uploadVideo(deps, tmpPath, awemeId, log);
-    const assetId = uploaded.assetId;
-    const ossUrl = uploaded.ossUrl;
-    const size = uploaded.size;
+    const delivered = await deliverVideo(
+      deps,
+      tmpPath,
+      awemeId,
+      task.url,
+      typeof awemeDetail.video?.duration === "number" &&
+        awemeDetail.video.duration > 0
+        ? Math.round(awemeDetail.video.duration / 1000)
+        : null,
+      log,
+    );
+    const assetId = delivered.assetId;
+    const ossUrl = delivered.ossUrl;
+    const localPath = delivered.localPath;
+    const size = delivered.size;
+    // In local storage mode the file was moved into the save directory.
+    const videoFile = localPath ?? tmpPath;
 
     // The browserless crawl only gets Douyin's anti-bot page, so the real
     // title and cover come from TikHub's metadata instead. A failure here
@@ -120,7 +136,7 @@ export async function processTask(
     let transcript: Awaited<ReturnType<typeof transcribeFile>> | undefined;
     if (deps.asrConfig) {
       try {
-        transcript = await transcribeFile(tmpPath, deps.asrConfig);
+        transcript = await transcribeFile(videoFile, deps.asrConfig);
         log(
           `Transcribed the video (${transcript.text.length} chars, ${transcript.segments.length} segments)`,
         );
@@ -145,6 +161,7 @@ export async function processTask(
     await deps.karakeep.completeTask(task.id, {
       assetId,
       ossUrl,
+      localPath,
       sizeBytes: size,
       durationSecs:
         Math.round(
@@ -199,16 +216,37 @@ async function retryTransient<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Uploads the downloaded video either to the Qiniu bucket (reported as an
- * ossUrl) or as a karakeep asset.
+ * Delivers the downloaded video: saved locally (with the url -> file
+ * mapping recorded), uploaded to Qiniu, or uploaded as a karakeep asset.
+ * Returns where the video ended up plus its size.
  */
-async function uploadVideo(
+async function deliverVideo(
   deps: AgentDeps,
   tmpPath: string,
   awemeId: string,
+  url: string,
+  durationSecs: number | null,
   log: (message: string) => void,
-): Promise<{ assetId?: string; ossUrl?: string; size: number }> {
+  opts?: { copy?: boolean },
+): Promise<{
+  assetId?: string;
+  ossUrl?: string;
+  localPath?: string;
+  size: number;
+}> {
   const stat = await fs.promises.stat(tmpPath);
+  if (deps.localSave) {
+    const localPath = await deps.localSave.save(
+      tmpPath,
+      url,
+      awemeId,
+      stat.size,
+      durationSecs,
+      opts,
+    );
+    log(`Saved the video locally as ${localPath} (${stat.size} bytes)`);
+    return { localPath, size: stat.size };
+  }
   if (deps.oss) {
     const key = `videos/${awemeId}.mp4`;
     const ossUrl = await deps.oss.upload(tmpPath, key);
@@ -307,7 +345,19 @@ async function processCollectedTask(
       }
     }
 
-    const uploaded = await uploadVideo(deps, tmpPath, awemeId, log);
+    const delivered = await deliverVideo(
+      deps,
+      tmpPath,
+      awemeId,
+      task.url,
+      record.durationSecs,
+      log,
+      // A kept douyin_collect file belongs to that app: copy, don't move.
+      { copy: tmpPath === record.localPath },
+    );
+    const localPath = delivered.localPath;
+    // In local storage mode the file was moved into the save directory.
+    const videoFile = localPath ?? tmpPath;
 
     let transcript: Awaited<ReturnType<typeof transcribeFile>> | undefined;
     if (record.transcript) {
@@ -323,7 +373,7 @@ async function processCollectedTask(
       );
     } else if (deps.asrConfig) {
       try {
-        transcript = await transcribeFile(tmpPath, deps.asrConfig);
+        transcript = await transcribeFile(videoFile, deps.asrConfig);
         log(
           `Transcribed the video (${transcript.text.length} chars, ${transcript.segments.length} segments)`,
         );
@@ -343,9 +393,10 @@ async function processCollectedTask(
     }
 
     await deps.karakeep.completeTask(task.id, {
-      assetId: uploaded.assetId,
-      ossUrl: uploaded.ossUrl,
-      sizeBytes: uploaded.size,
+      assetId: delivered.assetId,
+      ossUrl: delivered.ossUrl,
+      localPath: delivered.localPath,
+      sizeBytes: delivered.size,
       durationSecs:
         (transcript?.durationSecs != null
           ? Math.round(transcript.durationSecs)

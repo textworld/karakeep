@@ -56,6 +56,12 @@ export const configSchema = z.object({
   DOUYIN_COLLECT_S3_SECRET_KEY: z.string().optional(),
   DOUYIN_COLLECT_S3_KEY_PREFIX: z.string().optional(),
 
+  // Local storage mode: when set, videos are kept on this machine under
+  // this directory (instead of Qiniu/karakeep assets) and a url -> file
+  // mapping is recorded in <DATA_DIR>/local-videos.db. Takes priority over
+  // the Qiniu configuration.
+  VIDEO_SAVE_DIR: z.string().optional(),
+
   // Where the agent keeps its cursor file and temporary downloads.
   DATA_DIR: z.string().default("~/.local/share/karakeep-video-agent"),
   VIDEO_MAX_SIZE_MB: z.coerce.number().default(0),

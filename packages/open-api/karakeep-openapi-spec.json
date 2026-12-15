@@ -999,6 +999,10 @@
             "type": "string",
             "nullable": true
           },
+          "localPath": {
+            "type": "string",
+            "nullable": true
+          },
           "sizeBytes": {
             "type": "number",
             "nullable": true
@@ -1032,6 +1036,7 @@
           "error",
           "ossUrl",
           "assetId",
+          "localPath",
           "sizeBytes",
           "durationSecs",
           "createdAt",
@@ -6198,6 +6203,10 @@
                   },
                   "assetId": {
                     "type": "string"
+                  },
+                  "localPath": {
+                    "type": "string",
+                    "minLength": 1
                   },
                   "sizeBytes": {
                     "type": "integer",

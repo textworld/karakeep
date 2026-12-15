@@ -1,11 +1,7 @@
 {
   "version": "6",
   "dialect": "sqlite",
-<<<<<<< HEAD
-  "id": "c0f10388-7c6d-4c9c-a134-3a28d26d02f2",
-=======
   "id": "43d7a4d1-a7e2-44a0-8059-2bdf13c9a118",
->>>>>>> main
   "prevId": "d02183f9-dc53-4bc5-be51-e42153495c3a",
   "tables": {
     "account": {
@@ -2011,20 +2007,12 @@
         }
       },
       "indexes": {
-<<<<<<< HEAD
-        "importStaging_session_status_idx": {
-          "name": "importStaging_session_status_idx",
-          "columns": [
-            "importSessionId",
-            "status"
-=======
         "importStaging_session_status_createdAt_idx": {
           "name": "importStaging_session_status_createdAt_idx",
           "columns": [
             "importSessionId",
             "status",
             "createdAt"
->>>>>>> main
           ],
           "isUnique": false
         },
@@ -3287,124 +3275,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-<<<<<<< HEAD
-    "transcripts": {
-      "name": "transcripts",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "userId": {
-          "name": "userId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "bookmarkId": {
-          "name": "bookmarkId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "provider": {
-          "name": "provider",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "language": {
-          "name": "language",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "text": {
-          "name": "text",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "segments": {
-          "name": "segments",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "durationSecs": {
-          "name": "durationSecs",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "createdAt": {
-          "name": "createdAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "transcripts_userId_idx": {
-          "name": "transcripts_userId_idx",
-          "columns": [
-            "userId"
-          ],
-          "isUnique": false
-        },
-        "transcripts_bookmarkId_unique": {
-          "name": "transcripts_bookmarkId_unique",
-          "columns": [
-            "bookmarkId"
-          ],
-          "isUnique": true
-        }
-      },
-      "foreignKeys": {
-        "transcripts_userId_user_id_fk": {
-          "name": "transcripts_userId_user_id_fk",
-          "tableFrom": "transcripts",
-          "tableTo": "user",
-          "columnsFrom": [
-            "userId"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "transcripts_bookmarkId_bookmarks_id_fk": {
-          "name": "transcripts_bookmarkId_bookmarks_id_fk",
-          "tableFrom": "transcripts",
-          "tableTo": "bookmarks",
-          "columnsFrom": [
-            "bookmarkId"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-=======
->>>>>>> main
     "userReadingProgress": {
       "name": "userReadingProgress",
       "columns": {
@@ -3790,169 +3660,6 @@
       "uniqueConstraints": {},
       "checkConstraints": {}
     },
-<<<<<<< HEAD
-    "videoDownloadTask": {
-      "name": "videoDownloadTask",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "text",
-          "primaryKey": true,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "userId": {
-          "name": "userId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "bookmarkId": {
-          "name": "bookmarkId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "url": {
-          "name": "url",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "awemeId": {
-          "name": "awemeId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "status": {
-          "name": "status",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false,
-          "default": "'pending'"
-        },
-        "agentId": {
-          "name": "agentId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "error": {
-          "name": "error",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "ossUrl": {
-          "name": "ossUrl",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "assetId": {
-          "name": "assetId",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "sizeBytes": {
-          "name": "sizeBytes",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "durationSecs": {
-          "name": "durationSecs",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "createdAt": {
-          "name": "createdAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true,
-          "autoincrement": false
-        },
-        "claimedAt": {
-          "name": "claimedAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        },
-        "completedAt": {
-          "name": "completedAt",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false,
-          "autoincrement": false
-        }
-      },
-      "indexes": {
-        "videoDownloadTasks_bookmarkId_idx": {
-          "name": "videoDownloadTasks_bookmarkId_idx",
-          "columns": [
-            "bookmarkId"
-          ],
-          "isUnique": false
-        },
-        "videoDownloadTasks_userId_status_idx": {
-          "name": "videoDownloadTasks_userId_status_idx",
-          "columns": [
-            "userId",
-            "status",
-            "createdAt"
-          ],
-          "isUnique": false
-        }
-      },
-      "foreignKeys": {
-        "videoDownloadTask_userId_user_id_fk": {
-          "name": "videoDownloadTask_userId_user_id_fk",
-          "tableFrom": "videoDownloadTask",
-          "tableTo": "user",
-          "columnsFrom": [
-            "userId"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "videoDownloadTask_bookmarkId_bookmarks_id_fk": {
-          "name": "videoDownloadTask_bookmarkId_bookmarks_id_fk",
-          "tableFrom": "videoDownloadTask",
-          "tableTo": "bookmarks",
-          "columnsFrom": [
-            "bookmarkId"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "checkConstraints": {}
-    },
-=======
->>>>>>> main
     "webhooks": {
       "name": "webhooks",
       "columns": {

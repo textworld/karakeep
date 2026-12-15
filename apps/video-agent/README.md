@@ -74,6 +74,7 @@ pnpm --filter @karakeep/video-agent run
 | `QINIU_BUCKET` | no | — | The Kodo bucket's name (e.g. `karakeep-zwb`). |
 | `QINIU_REGION` | no | `z0` | The bucket's storage region: `z0` (华东浙江), `z1`, `z2`, `na0`, `as0` or `cn-east-2`. |
 | `QINIU_URL_BASE` | no | — | The bucket's bound (or 30-day test) domain, e.g. `https://cdn.example.com`; the reported `ossUrl` is built from it. |
+| `VIDEO_SAVE_DIR` | no | — | Local storage mode: videos are kept on this machine under this directory instead of being uploaded anywhere, and a `url -> file` mapping is recorded in `<DATA_DIR>/local-videos.db` (SQLite, queryable). Takes priority over the Qiniu configuration; the reported `localPath` lands in the task record on the server. |
 | `DOUYIN_COLLECT_DB` | no | — | Path to a [douyin_collect](https://github.com/) `douyin.db` database. When set, an aweme that was already collected there is resolved from the local data: its metadata and transcript come from the database (no TikHub call, no fresh ASR), and the video is re-used from the kept local file or fetched from the collection's S3 bucket. |
 | `DOUYIN_COLLECT_S3_ACCESS_KEY` | no | — | Overrides the S3 access key stored in the collection's `oss_settings` (e.g. after a key rotation). |
 | `DOUYIN_COLLECT_S3_SECRET_KEY` | no | — | Overrides the stored S3 secret key. |

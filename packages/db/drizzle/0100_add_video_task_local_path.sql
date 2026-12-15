@@ -1,0 +1,1 @@
+ALTER TABLE `videoDownloadTask` ADD `localPath` text;

@@ -2007,11 +2007,12 @@
         }
       },
       "indexes": {
-        "importStaging_session_status_idx": {
-          "name": "importStaging_session_status_idx",
+        "importStaging_session_status_createdAt_idx": {
+          "name": "importStaging_session_status_createdAt_idx",
           "columns": [
             "importSessionId",
-            "status"
+            "status",
+            "createdAt"
           ],
           "isUnique": false
         },

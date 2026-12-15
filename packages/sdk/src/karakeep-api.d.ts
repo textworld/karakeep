@@ -1047,6 +1047,7 @@ export interface components {
             fullPageArchiveAssetId?: string | null;
             precrawledArchiveAssetId?: string | null;
             videoAssetId?: string | null;
+            hasOssVideo?: boolean | null;
             favicon?: string | null;
             htmlContent?: string | null;
             contentAssetId?: string | null;
@@ -1268,6 +1269,7 @@ export interface components {
       error: string | null;
       ossUrl: string | null;
       assetId: string | null;
+      localPath: string | null;
       sizeBytes: number | null;
       durationSecs: number | null;
       /** Format: date-time */
@@ -4273,6 +4275,7 @@ export interface operations {
           /** Format: uri */
           ossUrl?: string;
           assetId?: string;
+          localPath?: string;
           sizeBytes?: number;
           durationSecs?: number;
           transcript?: {
