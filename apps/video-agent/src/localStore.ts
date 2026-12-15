@@ -30,6 +30,7 @@ export class LocalVideoStore {
     mappingsDbPath: string,
   ) {
     fs.mkdirSync(saveDir, { recursive: true });
+    fs.mkdirSync(path.dirname(mappingsDbPath), { recursive: true });
     this.db = new DatabaseSync(mappingsDbPath);
     this.db.exec(`CREATE TABLE IF NOT EXISTS video_mappings (
       aweme_id     TEXT PRIMARY KEY,
